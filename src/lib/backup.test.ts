@@ -95,6 +95,19 @@ describe("readData", () => {
     ]);
   });
 
+  it("keeps the day a monthly or yearly task repeats on, and nothing else", () => {
+    const data = readData({
+      version: 1,
+      tasks: [
+        { id: "a", title: "Rent", due: "2026-02-28", repeat: "monthly", repeatDay: 31 },
+        { id: "b", title: "Weekly", due: "2026-02-28", repeat: "weekly", repeatDay: 31 },
+        { id: "c", title: "Bad", due: "2026-02-28", repeat: "yearly", repeatDay: 40 },
+        { id: "d", title: "No day", repeat: "monthly", repeatDay: 5 },
+      ],
+    });
+    expect(data?.tasks.map((t) => t.repeatDay)).toEqual([31, undefined, undefined, undefined]);
+  });
+
   it("caps very long text", () => {
     const data = readData({ version: 1, tasks: [{ id: "a", title: "x".repeat(1000), notes: "n".repeat(9000) }] });
     expect(data?.tasks[0]?.title).toHaveLength(300);

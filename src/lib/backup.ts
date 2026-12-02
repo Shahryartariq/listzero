@@ -77,6 +77,13 @@ export function readTask(v: unknown, listIds: Set<string> | null): Task | null {
       ? v.steps.slice(0, MAX_STEPS).map(readStep).filter((s): s is Step => s !== null)
       : [],
     repeat: due && REPEATS.includes(v.repeat as Repeat) ? (v.repeat as Repeat) : null,
+    ...(due &&
+    (v.repeat === "monthly" || v.repeat === "yearly") &&
+    Number.isInteger(v.repeatDay) &&
+    (v.repeatDay as number) >= 1 &&
+    (v.repeatDay as number) <= 31
+      ? { repeatDay: v.repeatDay as number }
+      : {}),
     color: LIST_COLORS.includes(v.color as ListColor) ? (v.color as ListColor) : null,
     doing: v.doing === true && timestamp(v.completedAt) === null,
     createdAt: timestamp(v.createdAt) ?? Date.now(),

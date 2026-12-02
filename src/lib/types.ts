@@ -43,6 +43,12 @@ export interface Task {
   steps: Step[];
   repeat: Repeat | null;
   /**
+   * Monthly and yearly repeats: the day of the month the task repeats on (1–31), kept from the day it
+   * was first due. Without it a task on the 31st would come back on the 28th after February and stay
+   * there. Set when a repeating task is first finished; cleared when its day or repeat changes.
+   */
+  repeatDay?: number;
+  /**
    * No longer set or shown: a task's own colour clashed with list colours and priority (Nov 2026).
    * Kept so older backups and synced copies load and save unchanged.
    */
