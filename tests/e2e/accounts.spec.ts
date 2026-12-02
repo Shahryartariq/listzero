@@ -240,6 +240,21 @@ test.describe("sync", () => {
     await two.context.close();
   });
 
+  test("opening the app syncs once, not twice", async ({ page, request }) => {
+    const who = await account(request);
+    await signedIn(page, who);
+    await page.goto("/inbox");
+    await addTask(page, "Water the plants");
+    await synced(page);
+    const syncs: string[] = [];
+    page.on("request", (r) => r.url().endsWith("/api/sync") && syncs.push(r.method()));
+    await page.goto("/inbox");
+    await expect(row(page, "Water the plants")).toBeVisible();
+    // The sync on opening, and none 1.2 s later for the same tasks.
+    await page.waitForTimeout(3_000);
+    expect(syncs).toEqual(["POST"]);
+  });
+
   test("work done offline is kept and sent when the connection returns", async ({ browser, request }) => {
     const who = await account(request);
     const one = await device(browser);

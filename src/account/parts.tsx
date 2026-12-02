@@ -233,11 +233,14 @@ export function SyncRunner() {
     return () => registerSyncRunner(null);
   }, [active, known, userId, run]);
 
-  // Something changed here: send it, once typing has paused.
+  // Something changed here: send it, once typing has paused. Not when a sync has caught up with it
+  // meanwhile (the one when the page opens, or the one that brought these changes in).
   const data = store.data;
   useEffect(() => {
     if (!active || data === settled.current) return;
-    const timer = window.setTimeout(() => void run(), 1200);
+    const timer = window.setTimeout(() => {
+      if (latest.current.read() !== settled.current) void run();
+    }, 1200);
     return () => window.clearTimeout(timer);
   }, [data, active, run]);
 
