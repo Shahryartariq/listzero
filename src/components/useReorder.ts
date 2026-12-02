@@ -128,10 +128,16 @@ export function useReorder(
     m.frame = requestAnimationFrame(scrollLoop);
   }, [update]);
 
+  // One handle per task, the same object on every render (rows are memoised), reading the order
+  // and the move as they are now.
+  const grips = useRef(new Map<string, GripProps>());
   const gripFor = (id: string): GripProps | undefined => {
     if (!onMove) return undefined;
-    return {
+    const known = grips.current.get(id);
+    if (known) return known;
+    const grip: GripProps = {
       onPointerDown(e) {
+        const { ids } = latest.current;
         if (e.button !== 0 || !list.current) return;
         const rows = [...list.current.querySelectorAll<HTMLElement>(":scope > [data-task]")];
         const from = ids.indexOf(id);
@@ -180,18 +186,21 @@ export function useReorder(
         target.addEventListener("pointercancel", cancel);
       },
       onKeyDown(e) {
+        const { ids, onMove: move } = latest.current;
         const from = ids.indexOf(id);
         const to = e.key === "ArrowUp" ? from - 1 : e.key === "ArrowDown" ? from + 1 : -2;
-        if (to === -2) return;
+        if (to === -2 || !move) return;
         e.preventDefault();
         if (to < 0 || to >= ids.length) {
           setSaid(to < 0 ? "Already at the top." : "Already at the bottom.");
           return;
         }
-        onMove(id, to);
+        move(id, to);
         setSaid(`Moved to ${to + 1} of ${ids.length}.`);
       },
     };
+    grips.current.set(id, grip);
+    return grip;
   };
 
   /** Where each row is drawn while dragging. */

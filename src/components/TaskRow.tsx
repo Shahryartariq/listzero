@@ -1,15 +1,34 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { doneByLabel, nameOf, onItLabel, useSpace } from "../shared/space";
 import { REPEAT_LABEL, addDays, describeDay, describeMinutes, describeTime } from "../lib/dates";
 import { nextStep } from "../lib/store";
-import { PRIORITY_LABEL, type Task } from "../lib/types";
+import { PRIORITY_LABEL, type Task, type TaskList } from "../lib/types";
 import { useStore } from "../state/store-context";
 import { useOpenTask } from "../state/useOpenTask";
 import { Icon } from "./Icon";
 import { useReorder, type GripProps } from "./useReorder";
 
+/**
+ * What every row of a list needs from the store, in one object that stays the same while none of it
+ * changes. Rows are memoised on it: typing in a task, or ticking one, redraws that row only, not
+ * every row on the page.
+ */
+interface RowEnv {
+  today: string;
+  /** Rows show days, times, lengths and lists (not "Name only"). */
+  details: boolean;
+  readOnly: boolean;
+  lists: TaskList[];
+  toggle(id: string): void;
+  open(id: string): void;
+  setDue(ids: string[], due: string | null, message: string): void;
+}
+
 interface TaskRowProps {
   task: Task;
+  env: RowEnv;
+  /** "Abdullah is on it", or "Done by you", in a shared list. */
+  who?: string;
   /** Show the due day. Views that are already about one day leave it out. */
   showDay?: boolean;
   showList?: boolean;
@@ -62,8 +81,10 @@ export function Zero({
   );
 }
 
-export function TaskRow({
+const TaskRow = memo(function TaskRow({
   task,
+  env,
+  who,
   showDay = true,
   showList = true,
   quick,
@@ -74,11 +95,8 @@ export function TaskRow({
   dragStyle,
   dragging = false,
 }: TaskRowProps) {
-  const store = useStore();
-  const space = useSpace();
-  const open = useOpenTask();
   const done = task.completedAt !== null;
-  const list = showList ? store.data.lists.find((l) => l.id === task.listId) : undefined;
+  const list = showList ? env.lists.find((l) => l.id === task.listId) : undefined;
   const next = done ? null : nextStep(task);
   const stepsDone = task.steps.filter((s) => s.done).length;
 
@@ -86,7 +104,7 @@ export function TaskRow({
     if (leaving) return;
     // The task is saved as finished right away; only the row lingers.
     if (!done) onFinish?.(task);
-    store.toggleTask(task.id);
+    env.toggle(task.id);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
@@ -96,8 +114,8 @@ export function TaskRow({
     }
   };
 
-  const late = !done && task.due !== null && task.due < store.today;
-  const details = !store.data.settings.quiet;
+  const late = !done && task.due !== null && task.due < env.today;
+  const details = env.details;
 
   return (
     <li
@@ -114,13 +132,13 @@ export function TaskRow({
         priority={done || leaving ? 0 : task.priority}
         label={done ? `Mark “${task.title}” as not done` : `Mark “${task.title}” as done`}
         onToggle={toggle}
-        disabled={store.readOnly}
+        disabled={env.readOnly}
       />
       <button
         type="button"
         className="row__body"
         data-row={leaving ? undefined : true}
-        onClick={() => open(task.id)}
+        onClick={() => env.open(task.id)}
         onKeyDown={onKeyDown}
       >
         <span className="row__title">{task.title}</span>
@@ -131,10 +149,8 @@ export function TaskRow({
               {PRIORITY_LABEL[task.priority]}
             </span>
           )}
-          {task.doing && !done && (
-            <span className="meta meta--doing">{task.doingBy ? onItLabel(nameOf(space, task.doingBy)) : "Doing"}</span>
-          )}
-          {done && task.doneBy && <span className="meta">{doneByLabel(nameOf(space, task.doneBy))}</span>}
+          {task.doing && !done && <span className="meta meta--doing">{who ?? "Doing"}</span>}
+          {done && who && <span className="meta">{who}</span>}
           {next && (
             <span className="meta meta--next">
               Next: {next}
@@ -144,7 +160,7 @@ export function TaskRow({
           {details && showDay && task.due && (
             <span className={late ? "meta meta--late" : "meta"}>
               <Icon name="calendar" size={15} />
-              {describeDay(task.due, store.today)}
+              {describeDay(task.due, env.today)}
             </span>
           )}
           {details && task.time && <span className="meta">{describeTime(task.time)}</span>}
@@ -169,14 +185,14 @@ export function TaskRow({
         </span>
       </button>
       <span className="row__side">
-        {quick && !done && !store.readOnly && (
+        {quick && !done && !env.readOnly && (
           <button
             type="button"
             className="btn btn--quiet btn--small"
             onClick={() =>
               quick === "tomorrow"
-                ? store.setDue([task.id], addDays(store.today, 1), "Moved to tomorrow.")
-                : store.setDue([task.id], store.today, "Moved to today.")
+                ? env.setDue([task.id], addDays(env.today, 1), "Moved to tomorrow.")
+                : env.setDue([task.id], env.today, "Moved to today.")
             }
             aria-label={quick === "tomorrow" ? `Move “${task.title}” to tomorrow` : `Move “${task.title}” to today`}
           >
@@ -198,7 +214,7 @@ export function TaskRow({
       )}
     </li>
   );
-}
+});
 
 /**
  * A list of task rows. A task that has just been finished stays in place for a moment,
@@ -214,9 +230,28 @@ export function TaskRows({
   cards?: boolean;
   /** Lets tasks be dragged up and down; `to` is the new index in `tasks`. */
   onMove?(id: string, to: number): void;
-} & Omit<TaskRowProps, "task" | "leaving" | "onFinish" | "grip" | "gripHelp" | "dragStyle" | "dragging">) {
+} & Omit<TaskRowProps, "task" | "env" | "who" | "leaving" | "onFinish" | "grip" | "gripHelp" | "dragStyle" | "dragging">) {
   const store = useStore();
+  const space = useSpace();
+  const openTask = useOpenTask();
   const list = useRef<HTMLUListElement>(null);
+  // The store object is new after every change; rows get the parts they use, kept steady.
+  const latest = useRef({ store, openTask, tasks });
+  latest.current = { store, openTask, tasks };
+  const toggle = useCallback((id: string) => latest.current.store.toggleTask(id), []);
+  const open = useCallback((id: string) => latest.current.openTask(id), []);
+  const setDue = useCallback(
+    (ids: string[], due: string | null, message: string) => latest.current.store.setDue(ids, due, message),
+    [],
+  );
+  const today = store.today;
+  const details = !store.data.settings.quiet;
+  const readOnly = store.readOnly === true;
+  const lists = store.data.lists;
+  const env = useMemo<RowEnv>(
+    () => ({ today, details, readOnly, lists, toggle, open, setDue }),
+    [today, details, readOnly, lists, toggle, open, setDue],
+  );
   const help = useId();
   // Nothing moves in a list the person can only view.
   const move = store.readOnly ? undefined : onMove;
@@ -236,14 +271,15 @@ export function TaskRows({
     [],
   );
 
-  const onFinish = (task: Task) => {
-    if (store.data.settings.calm || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const index = tasks.findIndex((t) => t.id === task.id);
+  const onFinish = useCallback((task: Task) => {
+    const { store: now, tasks: shown } = latest.current;
+    if (now.data.settings.calm || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const index = shown.findIndex((t) => t.id === task.id);
     setGhosts((list) => [...list.filter((g) => g.task.id !== task.id), { task, index }]);
     timers.current.push(
       window.setTimeout(() => setGhosts((list) => list.filter((g) => g.task.id !== task.id)), LEAVE_MS),
     );
-  };
+  }, []);
 
   const ids = new Set(tasks.map((t) => t.id));
   const rows: { task: Task; leaving: boolean }[] = tasks.map((task) => ({ task, leaving: false }));
@@ -254,6 +290,10 @@ export function TaskRows({
   }
 
   if (rows.length === 0) return null;
+  const whoFor = (task: Task): string | undefined => {
+    if (task.completedAt !== null) return task.doneBy ? doneByLabel(nameOf(space, task.doneBy)) : undefined;
+    return task.doing && task.doingBy ? onItLabel(nameOf(space, task.doingBy)) : undefined;
+  };
   const sortable = Boolean(move) && ghosts.length === 0;
   return (
     <>
@@ -269,6 +309,8 @@ export function TaskRows({
             <TaskRow
               key={task.id}
               task={task}
+              env={env}
+              who={whoFor(task)}
               leaving={leaving}
               onFinish={onFinish}
               grip={sortable ? reorder.gripFor(task.id) : undefined}

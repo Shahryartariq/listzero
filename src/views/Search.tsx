@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { useSearchParams } from "react-router";
 import { TaskRows } from "../components/TaskRow";
+import { SHOWN } from "../lib/display";
 import { searchTasks } from "../lib/store";
 import { SharedResults, useSharedResults } from "../shared/SharedResults";
 import { useStore } from "../state/store-context";
@@ -12,6 +14,9 @@ export function Search() {
   const results = searchTasks(store.data, query);
   const shared = useSharedResults(query);
   const found = results.length + shared.reduce((n, group) => n + group.tasks.length, 0);
+  // More rows on request; a new search starts again from the first ones.
+  const [more, setMore] = useState({ query, limit: SHOWN });
+  const limit = more.query === query ? more.limit : SHOWN;
   usePageTitle("Search");
 
   return (
@@ -46,7 +51,12 @@ export function Search() {
       </p>
       {results.length > 0 && (
         <div style={{ marginTop: "0.75rem" }}>
-          <TaskRows tasks={results} />
+          <TaskRows tasks={results.slice(0, limit)} />
+          {results.length > limit && (
+            <button type="button" className="btn btn--quiet more" onClick={() => setMore({ query, limit: limit + SHOWN })}>
+              Show {Math.min(SHOWN, results.length - limit)} more
+            </button>
+          )}
         </div>
       )}
       {shared.length > 0 && (

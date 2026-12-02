@@ -157,3 +157,6 @@ export function readDisplays(raw: unknown): Record<string, Display> {
   }
   return out;
 }
+
+/** Rows drawn at a time on Search and Done, so years of tasks never freeze the page ("Show 100 more"). */
+export const SHOWN = 100;

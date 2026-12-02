@@ -88,9 +88,10 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
     : task.doing && task.doingBy && onItLabel(nameOf(space, task.doingBy));
 
   // Grow the name field with its text. This runs after the dialog has opened, when the field has a size.
+  // Browsers with CSS field-sizing do it themselves, without measuring the page on every keystroke.
   useEffect(() => {
     const el = titleBox.current;
-    if (!el || el.scrollHeight === 0) return;
+    if (!el || el.scrollHeight === 0 || CSS.supports("field-sizing", "content")) return;
     el.style.height = "auto";
     // scrollHeight leaves out the border, and the box is sized border-box.
     el.style.height = `${el.scrollHeight + (el.offsetHeight - el.clientHeight)}px`;
