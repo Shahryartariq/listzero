@@ -117,6 +117,9 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
         "/sign-up/email": { window: 60, max: 3 },
         "/request-password-reset": { window: 5 * 60, max: 3 },
         "/send-verification-email": { window: 5 * 60, max: 3 },
+        // These send an email too.
+        "/change-email": { window: 5 * 60, max: 3 },
+        "/delete-user": { window: 5 * 60, max: 3 },
         "/two-factor/*": { window: 60, max: 5 },
         "/passkey/*": { window: 60, max: 10 },
       },

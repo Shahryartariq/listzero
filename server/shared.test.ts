@@ -1,6 +1,7 @@
 // @vitest-environment node
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { MAX_PEOPLE } from "./shared";
+import { INVITES_PER_HOUR, MAX_PEOPLE } from "./shared";
 import { browser, linkFor, testApp } from "./testing";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -192,6 +193,35 @@ describe("shared lists", () => {
       expect((await sherry.post("/api/shared/invite", { listId, email: `p${i}@listzero.test` })).status).toBe(200);
     }
     expect((await sherry.post("/api/shared/invite", { listId, email: "one-more@listzero.test" })).status).toBe(409);
+    t.close();
+  });
+
+  it(`sends at most ${INVITES_PER_HOUR} invite emails an hour, and none twice a day to someone still waiting`, async () => {
+    const t = await testApp();
+    const sherry = await person(t, "sherry");
+    const listId = await newList(sherry);
+    const invites = () => t.outbox.filter((m) => m.to.startsWith("spam")).length;
+
+    // Asking again for someone still waiting changes their role, without a second email.
+    await sherry.post("/api/shared/invite", { listId, email: "spam0@listzero.test" });
+    expect((await sherry.post("/api/shared/invite", { listId, email: "spam0@listzero.test", role: "view" })).status).toBe(200);
+    expect(invites()).toBe(1);
+
+    // Cancelling and asking again, over and over, runs into the hourly limit.
+    for (let i = 1; i < INVITES_PER_HOUR; i++) {
+      await sherry.post("/api/shared/member", { listId, email: "spam0@listzero.test", remove: true });
+      expect((await sherry.post("/api/shared/invite", { listId, email: "spam0@listzero.test" })).status).toBe(200);
+    }
+    expect(invites()).toBe(INVITES_PER_HOUR);
+    await sherry.post("/api/shared/member", { listId, email: "spam0@listzero.test", remove: true });
+    const refused = await sherry.post("/api/shared/invite", { listId, email: "spam0@listzero.test" });
+    expect(refused.status).toBe(429);
+    expect((refused.data as { message: string }).message).toMatch(/Try again in an hour/);
+    expect(invites()).toBe(INVITES_PER_HOUR);
+
+    // A new hour starts again.
+    await t.db.execute(sql`update rate_limit set last_request = last_request - 3600001 where key like 'listzero:invite:%'`);
+    expect((await sherry.post("/api/shared/invite", { listId, email: "spam1@listzero.test" })).status).toBe(200);
     t.close();
   });
 
