@@ -235,6 +235,43 @@ describe("accounts", () => {
     await t.close();
   });
 
+  it("changes the email only when both the old and the new address confirm", async () => {
+    const t = await testApp({ ADMIN_EMAILS: "boss@a.test,lead@a.test" });
+    const sam = await join(t, "sam@a.test", "sam");
+    await join(t, "ana@a.test", "ana");
+    const email = async () => ((await sam.get("/api/auth/get-session")).data?.user as { email: string }).email;
+
+    expect((await sam.post("/api/auth/change-email", { newEmail: "sam.new@a.test", callbackURL: "/account" })).status).toBe(200);
+    // The old address is asked first; nothing has changed yet, and the new one has had nothing.
+    expect(t.outbox.at(-1)).toMatchObject({ to: "sam@a.test", subject: "Confirm changing your Listzero email" });
+    expect(t.outbox.at(-1)?.text).toContain("sam.new@a.test");
+    expect(t.outbox.some((m) => m.to === "sam.new@a.test")).toBe(false);
+    expect(await email()).toBe("sam@a.test");
+
+    await sam.visit(linkFor(t.outbox, "sam@a.test"));
+    expect(t.outbox.at(-1)).toMatchObject({ to: "sam.new@a.test", subject: "Confirm your new email for Listzero" });
+    expect(await email()).toBe("sam@a.test");
+    await sam.visit(linkFor(t.outbox, "sam.new@a.test"));
+    expect(await email()).toBe("sam.new@a.test");
+    expect((await browser(t.app).post("/api/auth/sign-in/email", { email: "sam.new@a.test", password: PASSWORD })).status).toBe(200);
+
+    // Asking for an address someone else has sends nothing and says nothing different.
+    const before = t.outbox.length;
+    expect((await sam.post("/api/auth/change-email", { newEmail: "ana@a.test", callbackURL: "/account" })).status).toBe(200);
+    expect(t.outbox.length).toBe(before);
+
+    // Moving to an address in ADMIN_EMAILS makes an admin; moving away stops it.
+    await sam.post("/api/auth/change-email", { newEmail: "lead@a.test", callbackURL: "/account" });
+    await sam.visit(linkFor(t.outbox, "sam.new@a.test"));
+    await sam.visit(linkFor(t.outbox, "lead@a.test"));
+    expect((await sam.get("/api/auth/get-session")).data?.user).toMatchObject({ email: "lead@a.test", role: "admin" });
+    await sam.post("/api/auth/change-email", { newEmail: "sam@a.test", callbackURL: "/account" });
+    await sam.visit(linkFor(t.outbox, "lead@a.test"));
+    await sam.visit(linkFor(t.outbox, "sam@a.test"));
+    expect((await sam.get("/api/auth/get-session")).data?.user).toMatchObject({ email: "sam@a.test", role: "user" });
+    await t.close();
+  });
+
   it("slows down guessing in production", async () => {
     const t = await testApp({ NODE_ENV: "production" });
     await join(t, "sam@a.test", "sam");

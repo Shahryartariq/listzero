@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { Link, Navigate } from "react-router";
 import { authClient, type SessionUser } from "../../account/client";
 import { useAccountConfig, type AccountConfig } from "../../account/config";
-import { authMessage, checkPassword, checkUsername } from "../../account/messages";
+import { authMessage, checkEmail, checkPassword, checkUsername } from "../../account/messages";
 import { SignOutSheet, syncLabel } from "../../account/parts";
 import { CannotReach, FormMessage, GoogleMark, PasswordField, TextField } from "../../account/ui";
 import { Confirm } from "../../components/Sheet";
@@ -102,9 +102,6 @@ function ProfileSection({ user }: { user: SessionUser }) {
           spellCheck={false}
           maxLength={30}
         />
-        <p className="hint">
-          Email: <strong>{user.email}</strong> {user.emailVerified ? "(confirmed)" : "(not confirmed yet)"}
-        </p>
         <FormMessage {...message} />
         <div className="setting__row">
           <button type="submit" className="btn btn--quiet" disabled={busy}>
@@ -112,7 +109,82 @@ function ProfileSection({ user }: { user: SessionUser }) {
           </button>
         </div>
       </form>
+      <EmailChange user={user} />
     </Section>
+  );
+}
+
+/**
+ * The account's email, and changing it. The address in use now approves the change by email, then
+ * the new address confirms it: until both have, sign-in stays on the old one.
+ */
+function EmailChange({ user }: { user: SessionUser }) {
+  const config = useAccountConfig();
+  const [open, setOpen] = useState(false);
+  const [next, setNext] = useState("");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState<Message>({});
+  const [busy, setBusy] = useState(false);
+  const canChange = config?.email === true;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setMessage({});
+    const email = next.trim().toLowerCase();
+    const problem = checkEmail(email) || (email === user.email.toLowerCase() ? "That is already your email." : "");
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    const { error: failed } = await authClient.changeEmail({ newEmail: email, callbackURL: "/account" });
+    setBusy(false);
+    if (failed) return setMessage({ error: authMessage(failed) });
+    setOpen(false);
+    setNext("");
+    setMessage({
+      notice: `Check ${user.email}: open the link there to approve the change. Then confirm the link we send to ${email}. Until then you sign in with ${user.email}.`,
+    });
+  };
+
+  return (
+    <div className="form">
+      <p className="hint">
+        Email: <strong>{user.email}</strong> {user.emailVerified ? "(confirmed)" : "(not confirmed yet)"}
+      </p>
+      {open ? (
+        <form className="form" onSubmit={submit} noValidate>
+          <TextField
+            label="New email"
+            type="email"
+            value={next}
+            onChange={(value) => {
+              setNext(value);
+              setError("");
+            }}
+            error={error}
+            autoComplete="email"
+            inputMode="email"
+            required
+          />
+          <div className="setting__row">
+            <button type="submit" className="btn btn--quiet" disabled={busy}>
+              {busy ? "Sending…" : "Send the links"}
+            </button>
+            <button type="button" className="btn btn--quiet" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        canChange && (
+          <div className="setting__row">
+            <button type="button" className="btn btn--quiet btn--small" onClick={() => setOpen(true)}>
+              Change email
+            </button>
+          </div>
+        )
+      )}
+      <FormMessage {...message} />
+    </div>
   );
 }
 

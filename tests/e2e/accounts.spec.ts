@@ -575,6 +575,33 @@ test.describe("the Account page", () => {
     await expect(page).toHaveURL(/\/today$/);
   });
 
+  test("the email changes once the old and the new address both confirm", async ({ page, request }) => {
+    const who = await account(request);
+    await signedIn(page, who);
+    await page.goto("/account");
+    const profile = page.getByRole("region", { name: "Profile" });
+    await profile.getByRole("button", { name: "Change email" }).click();
+    await profile.getByLabel("New email").fill(who.email);
+    await profile.getByRole("button", { name: "Send the links" }).click();
+    await expect(profile.getByText("That is already your email.")).toBeVisible();
+
+    const newEmail = who.email.replace("@", ".new@");
+    await profile.getByLabel("New email").fill(newEmail);
+    await profile.getByRole("button", { name: "Send the links" }).click();
+    await expect(profile.getByRole("status")).toContainText(`Check ${who.email}`);
+    await expect(profile).toContainText(`Email: ${who.email}`);
+
+    // The old address approves, then the new one confirms.
+    await page.goto(await emailedLink(request, who.email, /^Confirm changing your Listzero email/));
+    await page.goto(await emailedLink(request, newEmail, /^Confirm your new email/));
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(page.getByRole("region", { name: "Profile" })).toContainText(`Email: ${newEmail} (confirmed)`);
+
+    await signOut(page);
+    await signIn(page, { ...who, email: newEmail });
+    await expect(page).toHaveURL(/\/today$/);
+  });
+
   test("two-factor: turn it on, then sign in with a code or a backup code", async ({ page, request }) => {
     const who = await account(request);
     await signedIn(page, who);
