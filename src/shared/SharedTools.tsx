@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router";
 import { Icon } from "../components/Icon";
-import { ShareDialog } from "./ShareDialog";
+// Downloaded when Share is first pressed (and ahead of time once the app is idle, src/main.tsx).
+const ShareDialog = lazy(() => import("./ShareDialog").then((m) => ({ default: m.ShareDialog })));
 import type { SharedList } from "./space";
 
 /** A shared list's header: who it's shared with, and the Share dialog behind it. */
@@ -26,7 +27,11 @@ export function SharedTools({ list }: { list: SharedList }) {
         <Icon name="people" size={16} />
         {list.role === "owner" ? "Share" : others > 0 ? `You and ${others} ${others === 1 ? "other" : "others"}` : "Only you"}
       </button>
-      {open && <ShareDialog list={list} onClose={close} />}
+      {open && (
+        <Suspense fallback={null}>
+          <ShareDialog list={list} onClose={close} />
+        </Suspense>
+      )}
     </>
   );
 }
