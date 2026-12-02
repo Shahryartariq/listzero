@@ -33,9 +33,10 @@ export function addDays(day: string, n: number): string {
 }
 
 /** Adds months and clamps to the last day of the target month (Jan 31 + 1 month = Feb 28/29). */
-export function addMonths(day: string, n: number): string {
+/** The same day of the month `n` months on, or the month's last day when it is shorter. */
+export function addMonths(day: string, n: number, dayOfMonth?: number): string {
   const d = fromDay(day);
-  const dom = d.getDate();
+  const dom = dayOfMonth ?? d.getDate();
   d.setDate(1);
   d.setMonth(d.getMonth() + n);
   const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
@@ -59,8 +60,11 @@ export function nextWeekday(from: string, target: number): string {
   return addDays(from, delta);
 }
 
-/** The next occurrence of a repeating task, always after both its due day and today. */
-export function nextOccurrence(due: string, repeat: Repeat, todayDay: string): string {
+/**
+ * The next occurrence of a repeating task, always after both its due day and today. Monthly and
+ * yearly repeats land on `dayOfMonth` (the day the task first fell on), or the month's last day.
+ */
+export function nextOccurrence(due: string, repeat: Repeat, todayDay: string, dayOfMonth?: number): string {
   const step = (d: string): string => {
     switch (repeat) {
       case "daily":
@@ -73,9 +77,9 @@ export function nextOccurrence(due: string, repeat: Repeat, todayDay: string): s
       case "weekly":
         return addDays(d, 7);
       case "monthly":
-        return addMonths(d, 1);
+        return addMonths(d, 1, dayOfMonth);
       case "yearly":
-        return addMonths(d, 12);
+        return addMonths(d, 12, dayOfMonth);
     }
   };
   let next = step(due);

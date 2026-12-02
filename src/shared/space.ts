@@ -61,7 +61,7 @@ const keyOf = (listId: string, id: string) => `${listId}:${id}`;
 
 /** The fields a person can change, in the order they are compared. */
 const FIELDS = [
-  "title", "notes", "due", "time", "priority", "estimate", "steps", "repeat", "doing", "doingBy", "completedAt", "order", "createdAt",
+  "title", "notes", "due", "time", "priority", "estimate", "steps", "repeat", "repeatDay", "doing", "doingBy", "completedAt", "order", "createdAt",
 ] as const;
 
 // ---------------------------------------------------------------- state

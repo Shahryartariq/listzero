@@ -404,7 +404,7 @@ export interface SharedSyncReply {
 }
 
 const FIELDS = new Set<string>([
-  "title", "notes", "due", "time", "priority", "estimate", "steps", "repeat", "doing", "doingBy", "completedAt", "order", "createdAt",
+  "title", "notes", "due", "time", "priority", "estimate", "steps", "repeat", "repeatDay", "doing", "doingBy", "completedAt", "order", "createdAt",
 ]);
 
 export function readSharedSync(raw: unknown): SharedSyncRequest {

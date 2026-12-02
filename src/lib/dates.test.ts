@@ -58,6 +58,14 @@ describe("nextOccurrence", () => {
     expect(nextOccurrence("2028-02-29", "yearly", "2028-02-29")).toBe("2029-02-28");
   });
 
+  it("keeps a monthly or yearly repeat on its own day after a short month", () => {
+    expect(nextOccurrence("2026-02-28", "monthly", "2026-02-28", 31)).toBe("2026-03-31");
+    expect(nextOccurrence("2026-03-31", "monthly", "2026-03-31", 31)).toBe("2026-04-30");
+    expect(nextOccurrence("2026-04-30", "monthly", "2026-04-30", 31)).toBe("2026-05-31");
+    expect(nextOccurrence("2029-02-28", "yearly", "2029-02-28", 29)).toBe("2030-02-28");
+    expect(nextOccurrence("2031-02-28", "yearly", "2031-02-28", 29)).toBe("2032-02-29");
+  });
+
   it("skips the weekend for weekday repeats", () => {
     expect(nextOccurrence("2026-11-20", "weekdays", "2026-11-20")).toBe("2026-11-23");
   });

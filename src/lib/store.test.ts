@@ -71,6 +71,25 @@ describe("reducer", () => {
     expect(finished?.steps[0]?.done).toBe(true);
   });
 
+  it("a task due on the 31st comes back on the 31st, or the month's last day, every month", () => {
+    let state = data([task("Pay rent", { due: "2026-01-31", repeat: "monthly" })]);
+    const seen: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const open = state.tasks.find((t) => t.completedAt === null)!;
+      state = reducer(state, { type: "completeTask", id: open.id, at: 1000 + i, today: "2026-01-01", logId: `log${i}` });
+      seen.push(state.tasks.find((t) => t.completedAt === null)!.due!);
+    }
+    expect(seen).toEqual(["2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31"]);
+    // The finished copies don't carry it; moving the task to another day starts again from that day.
+    expect(state.tasks.filter((t) => t.completedAt !== null).every((t) => t.repeatDay === undefined)).toBe(true);
+    const open = state.tasks.find((t) => t.completedAt === null)!;
+    expect(open.repeatDay).toBe(31);
+    state = reducer(state, { type: "updateTask", id: open.id, patch: { due: "2026-06-15" } });
+    expect(state.tasks.find((t) => t.id === open.id)!.repeatDay).toBeUndefined();
+    state = reducer(state, { type: "completeTask", id: open.id, at: 2000, today: "2026-06-01", logId: "log9" });
+    expect(state.tasks.find((t) => t.id === open.id)).toMatchObject({ due: "2026-07-15", repeatDay: 15 });
+  });
+
   it("ignores completing a task twice", () => {
     const a = task("A", { completedAt: 5 });
     const before = data([a]);

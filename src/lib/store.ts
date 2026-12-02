@@ -4,6 +4,13 @@ import { addDays, nextOccurrence } from "./dates";
 import type { Display } from "./display";
 import { type AppData, type ListColor, type Settings, type Task, type TaskList } from "./types";
 
+/** A task moved to another day repeats on that day of the month from now on. */
+function withoutRepeatDay(task: Task): Task {
+  const next = { ...task };
+  delete next.repeatDay;
+  return next;
+}
+
 export type TaskPatch = Partial<Omit<Task, "id" | "createdAt" | "completedAt">>;
 
 export type Action =
@@ -41,6 +48,8 @@ export function reducer(state: AppData, action: Action): AppData {
             next.time = null;
             next.repeat = null;
           }
+          // A new day or a new repeat sets a new day of the month to repeat on.
+          if (next.due !== t.due || next.repeat !== t.repeat) delete next.repeatDay;
           return next;
         }),
       };
@@ -58,12 +67,16 @@ export function reducer(state: AppData, action: Action): AppData {
           completedAt: action.at,
           steps: task.steps.map((s) => ({ ...s })),
         };
+        const monthly = task.repeat === "monthly" || task.repeat === "yearly";
+        const repeatDay = task.repeatDay ?? Number(task.due.slice(8, 10));
         const moved: Task = {
           ...task,
           doing: false,
-          due: nextOccurrence(task.due, task.repeat, action.today),
+          due: nextOccurrence(task.due, task.repeat, action.today, monthly ? repeatDay : undefined),
           steps: task.steps.map((s) => ({ ...s, done: false })),
+          ...(monthly ? { repeatDay } : {}),
         };
+        delete finished.repeatDay;
         return { ...state, tasks: [...state.tasks.map((t) => (t.id === task.id ? moved : t)), finished] };
       }
       return {
@@ -87,7 +100,7 @@ export function reducer(state: AppData, action: Action): AppData {
         ...state,
         tasks: state.tasks.map((t) =>
           ids.has(t.id)
-            ? { ...t, due: action.due, time: action.due ? t.time : null, repeat: action.due ? t.repeat : null }
+            ? withoutRepeatDay({ ...t, due: action.due, time: action.due ? t.time : null, repeat: action.due ? t.repeat : null })
             : t,
         ),
       };
