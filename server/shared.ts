@@ -19,7 +19,7 @@ import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { MAX_TASKS, readTask } from "../src/lib/backup";
 import { LIST_COLORS, type ListColor, type Task } from "../src/lib/types";
 import type { Database } from "./auth";
-import { sharedInvite, sharedItem, sharedList, sharedMember, user } from "./schema";
+import { rateLimit, sharedInvite, sharedItem, sharedList, sharedMember, user } from "./schema";
 
 export type Role = "owner" | "edit" | "view";
 export type Access = "restricted" | "link";
@@ -28,13 +28,19 @@ export type Access = "restricted" | "link";
 export const MAX_PEOPLE = 10;
 export const MAX_SHARED_LISTS = 50;
 export const MAX_NAME = 60;
+/**
+ * Invite emails one person may cause in an hour. Invites go out from Listzero's own address with a
+ * name and a list name the sender chose, so without a limit they could be used to send spam.
+ */
+export const INVITES_PER_HOUR = 20;
+const HOUR = 60 * 60 * 1000;
 /** The most tasks one reply carries for one list; the app asks again for the rest. */
 export const PAGE = 2000;
 
 export class SharedError extends Error {
   constructor(
     readonly status: number,
-    readonly code: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "TOO_MANY_ITEMS" | "LIMIT",
+    readonly code: "BAD_REQUEST" | "FORBIDDEN" | "NOT_FOUND" | "TOO_MANY_ITEMS" | "LIMIT" | "TOO_MANY_INVITES",
     message: string,
   ) {
     super(message);
@@ -238,14 +244,48 @@ export async function invite(
     throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
   }
   if (person?.verified) {
+    await takeInviteSlot(db, userId);
     await db.insert(sharedMember).values({ listId, userId: person.id, role }).onConflictDoNothing();
-  } else {
-    await db
-      .insert(sharedInvite)
-      .values({ listId, email, role })
-      .onConflictDoUpdate({ target: [sharedInvite.listId, sharedInvite.email], set: { role } });
+    return { email, listName: list?.name ?? "a list" };
   }
+  // Asked again for someone still waiting: their role changes, and they get no second email the same day.
+  const [waiting] = await db
+    .select({ createdAt: sharedInvite.createdAt })
+    .from(sharedInvite)
+    .where(and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, email)));
+  if (waiting && Date.now() - new Date(waiting.createdAt).getTime() < 24 * HOUR) {
+    await db.update(sharedInvite).set({ role }).where(and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, email)));
+    return null;
+  }
+  await takeInviteSlot(db, userId);
+  await db
+    .insert(sharedInvite)
+    .values({ listId, email, role })
+    .onConflictDoUpdate({ target: [sharedInvite.listId, sharedInvite.email], set: { role, createdAt: sql`now()` } });
   return { email, listName: list?.name ?? "a list" };
+}
+
+/**
+ * Counts one invite email against the sender's hourly allowance (kept in the database, since each
+ * server instance has its own memory), or refuses it.
+ */
+async function takeInviteSlot(db: Database, userId: string): Promise<void> {
+  const now = Date.now();
+  const [row] = await db
+    .insert(rateLimit)
+    .values({ key: `listzero:invite:${userId}`, count: 1, lastRequest: now })
+    .onConflictDoUpdate({
+      target: rateLimit.key,
+      // A new hour starts the count again; within the hour each invite adds one.
+      set: {
+        count: sql`case when ${rateLimit.lastRequest} < ${now - HOUR} then 1 else ${rateLimit.count} + 1 end`,
+        lastRequest: sql`case when ${rateLimit.lastRequest} < ${now - HOUR} then ${now} else ${rateLimit.lastRequest} end`,
+      },
+    })
+    .returning({ count: rateLimit.count });
+  if ((row?.count ?? 0) > INVITES_PER_HOUR) {
+    throw new SharedError(429, "TOO_MANY_INVITES", "You've sent a lot of invites. Try again in an hour, or share a link.");
+  }
 }
 
 /** Changes someone's role, makes them the owner, or takes them (or a waiting invite) out. Owner only. */
