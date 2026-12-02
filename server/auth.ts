@@ -10,7 +10,7 @@ import { admin, haveIBeenPwned, lastLoginMethod, twoFactor, username } from "bet
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements } from "better-auth/plugins/admin/access";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { deleteAccount, resetPassword, verifyEmail, type Mailer } from "./email";
+import { confirmEmailChange, deleteAccount, resetPassword, verifyEmail, verifyNewEmail, type Mailer } from "./email";
 import type { ServerConfig } from "./env";
 import * as schema from "./schema";
 import { checkRole, roleFor, signInMethodOf } from "./admin";
@@ -34,6 +34,18 @@ const roles = {
   admin: access.newRole({ user: ["list", "get", "ban", "delete"], session: ["list", "revoke", "delete"] }),
   user: access.newRole({ user: [], session: [] }),
 };
+
+/** What a Better Auth email link is for ("change-email-verification"…), read from its token. */
+function requestTypeOf(token: string): string | null {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as {
+      requestType?: unknown;
+    };
+    return typeof payload.requestType === "string" ? payload.requestType : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface AuthDeps {
   db: Database;
@@ -67,8 +79,10 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
       sendOnSignIn: config.verificationRequired,
       autoSignInAfterVerification: true,
       expiresIn: ONE_HOUR,
-      sendVerificationEmail: async ({ user, url }) => {
-        await mailer({ to: user.email, ...verifyEmail(user.name, url) });
+      sendVerificationEmail: async ({ user, url, token }) => {
+        // The same link confirms a new account and, after a change of email, the new address.
+        const change = requestTypeOf(token) === "change-email-verification";
+        await mailer({ to: user.email, ...(change ? verifyNewEmail(user.name, url) : verifyEmail(user.name, url)) });
       },
     },
     socialProviders: config.google
@@ -82,7 +96,16 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
       },
     },
     user: {
-      changeEmail: { enabled: false },
+      // A new email is confirmed twice: the old address approves, then the new one confirms. Without
+      // email (a local copy without mail), there is no way to confirm, so no change.
+      changeEmail: config.emailDelivery
+        ? {
+            enabled: true,
+            sendChangeEmailConfirmation: async ({ user, newEmail, url }) => {
+              await mailer({ to: user.email, ...confirmEmailChange(user.name, newEmail, url) });
+            },
+          }
+        : { enabled: false },
       deleteUser: {
         enabled: true,
         // Confirmed by email when email works; otherwise the password (or a fresh sign-in) is the confirmation.
@@ -134,6 +157,10 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
           // may change one: "Make admin" and its API are refused.
           before: async (data) => {
             if ("role" in data) return false;
+          },
+          // A changed email can make someone an admin, or stop them being one.
+          after: async (user) => {
+            await checkRole(db, user.id, config.adminEmails, config.verificationRequired);
           },
         },
         // Runs when people delete their own account and when an admin deletes one.

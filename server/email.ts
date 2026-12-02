@@ -122,6 +122,30 @@ export const resetPassword = (name: string, url: string) => ({
   }),
 });
 
+/** To the address in use now: the change only goes ahead once its owner says so. */
+export const confirmEmailChange = (name: string, newEmail: string, url: string) => ({
+  subject: "Confirm changing your Listzero email",
+  ...layout({
+    heading: "Change your email?",
+    body: `Hi${name ? ` ${name}` : ""}, someone asked to change the email of this Listzero account to ${newEmail}. If it was you, confirm here and we will send a link to the new address. The link works for 1 hour.`,
+    action: "Yes, change it",
+    url,
+    footer: "If you did not ask for this, ignore this email: nothing changes. It is a good moment to change your password.",
+  }),
+});
+
+/** To the new address, once the old one has confirmed. */
+export const verifyNewEmail = (name: string, url: string) => ({
+  subject: "Confirm your new email for Listzero",
+  ...layout({
+    heading: `Confirm your new email${name ? `, ${name}` : ""}`,
+    body: "Confirm this address to finish moving your Listzero account to it. Until then you sign in with your old one. The link works for 1 hour.",
+    action: "Confirm new email",
+    url,
+    footer: "If you did not ask for this, ignore this email and nothing will happen.",
+  }),
+});
+
 export const deleteAccount = (name: string, url: string) => ({
   subject: "Confirm deleting your Listzero account",
   ...layout({
