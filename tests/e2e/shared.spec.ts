@@ -257,6 +257,38 @@ test("working together: who is on what, taking over, viewers, search and focus",
   await expect(her.getByRole("heading", { name: "Nothing to focus on." })).toBeVisible();
 });
 
+
+test("a join link says which problem it has: offline can be tried again, a dead link can't", async ({ browser, request }) => {
+  const sherry = await account(request, person("sherry"));
+  const abdullah = await account(request, person("abdullah"));
+  const her = await device(browser, sherry);
+  const made = await her.request.post("/api/shared/create", { headers: { origin: SITE }, data: { name: "Office", color: "blue" } });
+  const { listId } = (await made.json()) as { listId: string };
+  await her.request.post("/api/shared/update", { headers: { origin: SITE }, data: { listId, access: "link" } });
+  const lists = (await (await her.request.post("/api/shared/sync", { headers: { origin: SITE }, data: { cursors: {}, changes: [] } })).json()) as {
+    lists: { link: string }[];
+  };
+  const path = new URL(lists.lists[0]!.link).pathname;
+
+  const his = await device(browser, abdullah);
+  // Signed in: never asked to sign in while the page finds that out.
+  await his.goto(path);
+  await expect(his.getByRole("heading", { name: /shared “Office” with you/ })).toBeVisible();
+  await expect(his.getByRole("heading", { name: "Sign in to join this list." })).toHaveCount(0);
+
+  // The connection drops just as the link is checked.
+  await his.route("**/api/shared/peek", (route) => route.abort("internetdisconnected"));
+  await his.goto(path);
+  await expect(his.getByRole("heading", { name: "You’re offline. Try again when you’re connected." })).toBeVisible();
+  await his.unroute("**/api/shared/peek");
+  await his.getByRole("button", { name: "Try again" }).click();
+  await expect(his.getByRole("heading", { name: /shared “Office” with you/ })).toBeVisible();
+
+  await his.goto("/join/not-a-real-link-at-all-000000");
+  await expect(his.getByRole("heading", { name: "This link doesn’t work anymore. Ask for a new one." })).toBeVisible();
+  await expect(his.getByRole("button", { name: "Try again" })).toHaveCount(0);
+});
+
 async function expectNoViolations(page: Page) {
   await settled(page);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
