@@ -288,7 +288,15 @@ export function requestSharedSync(delay = 600) {
   timer = window.setTimeout(() => void runner?.(), delay);
 }
 
-export class SharedCallError extends Error {}
+/** A shared-list request that failed: `status` is the server's answer, 0 when it couldn't be reached. */
+export class SharedCallError extends Error {
+  constructor(
+    message: string,
+    readonly status = 0,
+  ) {
+    super(message);
+  }
+}
 
 /** Calls one of the /api/shared actions, takes in the lists it sends back, and syncs. */
 export async function callShared<T = Record<string, unknown>>(action: string, body: Record<string, unknown>): Promise<T> {
@@ -304,7 +312,9 @@ export async function callShared<T = Record<string, unknown>>(action: string, bo
     throw new SharedCallError("You're offline. Try again when you're connected.");
   }
   const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  if (!response.ok) throw new SharedCallError(typeof data.message === "string" ? data.message : "That didn't work. Try again.");
+  if (!response.ok) {
+    throw new SharedCallError(typeof data.message === "string" ? data.message : "That didn't work. Try again.", response.status);
+  }
   const current = readSpace();
   if (current && Array.isArray(data.lists)) setSpace({ ...current, lists: data.lists as SharedList[] });
   requestSharedSync(0);
