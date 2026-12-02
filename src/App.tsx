@@ -6,7 +6,6 @@ import { Solo } from "./components/Solo";
 import { Toasts } from "./components/Toasts";
 import { lazyView } from "./lib/lazyView";
 import { StoreProvider } from "./state/StoreProvider";
-import { About } from "./views/About";
 import { Landing } from "./views/Landing";
 import { Inbox, ListView, Upcoming } from "./views/Lists";
 import { Menu, NotFound } from "./views/Menu";
@@ -16,6 +15,7 @@ import { Today } from "./views/Today";
 // see main.tsx), so the first screen downloads and parses less. "How it works" stays in the main
 // download: it is a page people and search engines land on directly, and its text is the first paint.
 const Board = lazyView(() => import("./views/Board").then((m) => m.Board));
+const About = lazyView(() => import("./views/About").then((m) => m.About));
 const Done = lazyView(() => import("./views/Done").then((m) => m.Done));
 const Focus = lazyView(() => import("./views/Focus").then((m) => m.Focus));
 const Search = lazyView(() => import("./views/Search").then((m) => m.Search));

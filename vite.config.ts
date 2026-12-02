@@ -67,7 +67,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       // Registered from src/main.tsx after the page has loaded, so it is not render-blocking.
       injectRegister: false,
-      includeAssets: ["favicon.svg", "apple-touch-icon.png", "og.png"],
+      // og.png is only for link previews on other sites, so it is not kept offline.
+      includeAssets: ["favicon.svg", "apple-touch-icon.png"],
       manifest: {
         id: "/",
         name: "Listzero",
@@ -101,7 +102,8 @@ export default defineConfig({
         // (The plugin only turns these on by itself when it also injects the registration script.)
         skipWaiting: true,
         clientsClaim: true,
-        globIgnores: ["**/og.png", "**/*-latin-ext-*.woff2", "**/theme.js", "**/google*.html"],
+        // The admin panel is for one person: everyone else's phone doesn't keep its code.
+        globIgnores: ["**/og.png", "**/*-latin-ext-*.woff2", "**/theme.js", "**/google*.html", "**/Admin-*.js"],
         navigateFallback: "/index.html",
         // Real files (robots.txt, sitemap.xml, llms.txt, .well-known/…) are not app screens.
         // Nor is the API: signing in with Google comes back through /api/auth/callback as a page load.

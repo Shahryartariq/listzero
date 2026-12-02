@@ -23,6 +23,8 @@ const warm = () => {
     () => import("./views/Focus"),
     () => import("./views/Search"),
     () => import("./views/Settings"),
+    () => import("./views/About"),
+    () => import("./shared/ShareDialog"),
   ];
   // Best effort: a part that cannot be fetched now is fetched when it is opened.
   for (const part of parts) part().catch(() => undefined);
