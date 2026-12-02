@@ -1289,6 +1289,10 @@ textarea.field {
 
 .row {
   position: relative;
+  /* Rows far off screen are not laid out or painted until they come near, so a list of hundreds
+     stays quick to type into and tick. The size they last had holds their place meanwhile. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3.25rem;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: start;
@@ -1298,6 +1302,11 @@ textarea.field {
   transition:
     box-shadow 0.15s,
     opacity 0.3s;
+}
+
+/* That containment clips anything drawn outside the row, so focus rings sit just inside it. */
+.row :focus-visible {
+  outline-offset: -2px;
 }
 
 .row,
@@ -1736,6 +1745,8 @@ dialog.sheet--small {
   line-height: 1.25;
   resize: none;
   overflow: hidden;
+  /* Grows with its text without measuring it in script (see TaskSheet.tsx for older browsers). */
+  field-sizing: content;
 }
 
 /* The name is text you can edit in place: it says so on hover, and while you type. */
@@ -3989,4 +4000,10 @@ p > .sync-dot {
     background: #fff;
     color: #000;
   }
+}
+
+/* "Show 100 more" under a long list of results or finished tasks. */
+.more {
+  display: block;
+  margin: 1rem auto 0;
 }

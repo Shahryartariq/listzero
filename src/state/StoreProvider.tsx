@@ -43,6 +43,17 @@ function askToPersist(storage: Storage | null) {
   }
 }
 
+/** Changes closer together than this are written together (see `flush`). */
+const SAVE_DELAY = 250;
+
+const attemptRead = (storage: Storage | null, key: string): string | null => {
+  try {
+    return storage?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+};
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const storage = useMemo(() => safeStorage(), []);
   const initial = useMemo(() => {
@@ -88,8 +99,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const dataRef = useRef(data);
   const [workspace, setWorkspace] = useState<Workspace>(initial.workspace);
   const workspaceRef = useRef<Workspace>(initial.workspace);
-  const lastSaved = useRef<string | null>(null);
+  // What was last written (or read) for which workspace. The reducer keeps the same object when
+  // nothing changed, so comparing objects is enough: no need to turn every task into text twice on
+  // each keystroke.
+  const lastSaved = useRef<{ key: string; data: AppData } | null>(null);
   const lastSettings = useRef<string | null>(null);
+
+  // Writing every task to storage takes a moment on a slow phone with a long list. A change is
+  // written at once, but changes that follow quickly (typing) are written together once they pause,
+  // and at once when the page is hidden, closed or switches to other tasks (sign-in, sign-out). Each
+  // write goes to the workspace the change was made in.
+  const pending = useRef<{ ws: Workspace; data: AppData } | null>(null);
+  const saveTimer = useRef<number | null>(null);
+  const wroteAt = useRef(0);
+
+  const write = useCallback(
+    (ws: Workspace, next: AppData) => {
+      const settings = JSON.stringify(next.settings);
+      let ok: boolean;
+      if (ws.kind === "guest") {
+        ok = save(storage, next);
+      } else {
+        ok = writeAccount(storage, ws.userId, next);
+        // Settings belong to the device, so they are kept with the guest's record either way.
+        if (settings !== lastSettings.current) ok = writeSettings(storage, next.settings) && ok;
+      }
+      if (ok) lastSettings.current = settings;
+      setPersistent(ok);
+      if (ok && next.tasks.length > 0) askToPersist(storage);
+    },
+    [storage],
+  );
+
+  const flush = useCallback(() => {
+    if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+    saveTimer.current = null;
+    const job = pending.current;
+    pending.current = null;
+    if (!job) return;
+    wroteAt.current = Date.now();
+    write(job.ws, job.data);
+  }, [write]);
+
+  useEffect(() => {
+    const now = () => flush();
+    const hidden = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", now);
+    window.addEventListener("beforeunload", now);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", now);
+      window.removeEventListener("beforeunload", now);
+      document.removeEventListener("visibilitychange", hidden);
+      flush();
+    };
+  }, [flush]);
 
   // Counts every change to the data. An Undo is only good for the version right after its own action.
   const version = useRef(0);
@@ -108,40 +172,40 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     dataRef.current = data;
     const ws = workspaceRef.current;
-    const json = keyOf(ws) + JSON.stringify(data);
-    if (json === lastSaved.current) return;
-    lastSaved.current = json;
-    const settings = JSON.stringify(data.settings);
-    let ok: boolean;
-    if (ws.kind === "guest") {
-      ok = save(storage, data);
-    } else {
-      ok = writeAccount(storage, ws.userId, data);
-      // Settings belong to the device, so they are kept with the guest's record either way.
-      if (settings !== lastSettings.current) ok = writeSettings(storage, data.settings) && ok;
-    }
-    if (ok) lastSettings.current = settings;
-    setPersistent(ok);
-    if (ok && data.tasks.length > 0) askToPersist(storage);
-  }, [data, storage]);
+    const key = keyOf(ws);
+    if (lastSaved.current?.key === key && lastSaved.current.data === data) return;
+    lastSaved.current = { key, data };
+    pending.current = { ws, data };
+    if (saveTimer.current !== null) return;
+    const since = Date.now() - wroteAt.current;
+    if (since >= SAVE_DELAY) flush();
+    else saveTimer.current = window.setTimeout(flush, SAVE_DELAY - since);
+  }, [data, flush]);
 
   /** Shows the guest's tasks, or one account's, keeping this device's settings. No message, no Undo. */
   const switchWorkspace = useCallback(
     (next: Workspace) => {
+      // Changes not written yet go where they were made first, unless that account's copy has just
+      // been removed (signed out): it is not brought back.
+      const job = pending.current;
+      if (job && job.ws.kind === "account" && attemptRead(storage, keyOf(job.ws)) === null) {
+        pending.current = null;
+      }
+      flush();
       remember(storage, next);
       if (sameWorkspace(next, workspaceRef.current)) return;
       const settings = dataRef.current.settings;
       if (next.kind === "account") checkAccountCopy(storage, next.userId);
       const loaded = next.kind === "guest" ? readGuest(storage, settings) : readAccount(storage, next.userId, settings);
       workspaceRef.current = next;
-      lastSaved.current = keyOf(next) + JSON.stringify(loaded);
+      lastSaved.current = { key: keyOf(next), data: loaded };
       dataRef.current = loaded;
       setWorkspace(next);
       dispatch({ type: "replace", data: loaded });
       // An Undo from one person's tasks must never land in another's.
       setToasts((list) => (list.some((t) => t.undo) ? list.map((t) => (t.undo ? { ...t, undo: null } : t)) : list));
     },
-    [storage],
+    [storage, flush],
   );
 
   // Another tab changed the data, or signed in or out: follow it instead of overwriting it.
@@ -167,7 +231,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
       if (!next) return;
-      lastSaved.current = keyOf(ws) + JSON.stringify(next);
+      // Another tab's write wins over a change here that was not written yet.
+      pending.current = null;
+      if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+      lastSaved.current = { key: keyOf(ws), data: next };
       lastSettings.current = JSON.stringify(next.settings);
       dataRef.current = next;
       dispatch({ type: "replace", data: next });
