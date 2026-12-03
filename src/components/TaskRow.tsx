@@ -2,11 +2,13 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CS
 import { doneByLabel, nameOf, onItLabel, useSpace } from "../shared/space";
 import { REPEAT_LABEL, addDays, describeDay, describeMinutes, describeTime } from "../lib/dates";
 import { nextStep } from "../lib/store";
+import { movedMessage } from "../lib/when";
 import { PRIORITY_LABEL, type Task, type TaskList } from "../lib/types";
 import { useStore } from "../state/store-context";
 import { useOpenTask } from "../state/useOpenTask";
 import { Icon } from "./Icon";
 import { useReorder, type GripProps } from "./useReorder";
+import { WhenPicker, type WhenHandle } from "./WhenPicker";
 
 /**
  * What every row of a list needs from the store, in one object that stays the same while none of it
@@ -100,6 +102,29 @@ const TaskRow = memo(function TaskRow({
   const next = done ? null : nextStep(task);
   const stepsDone = task.steps.filter((s) => s.done).length;
 
+  // The day picker at the end of the row. A row builds it only once it is pointed at or focused,
+  // so a list of hundreds stays light; W and a right-click open it too.
+  const canWhen = !done && !leaving && !env.readOnly;
+  const when = useRef<WhenHandle>(null);
+  const [armed, setArmed] = useState(false);
+  const wantWhen = useRef(false);
+  const openWhen = (): boolean => {
+    if (!canWhen) return false;
+    if (when.current) {
+      // Where the button is out of sight (a narrow window), the task sheet has the same choices.
+      if (!when.current.open()) env.open(task.id);
+    } else {
+      wantWhen.current = true;
+      setArmed(true);
+    }
+    return true;
+  };
+  useEffect(() => {
+    if (!armed || !wantWhen.current) return;
+    wantWhen.current = false;
+    if (!when.current?.open()) env.open(task.id);
+  }, [armed, env, task.id]);
+
   const toggle = () => {
     if (leaving) return;
     // The task is saved as finished right away; only the row lingers.
@@ -111,6 +136,8 @@ const TaskRow = memo(function TaskRow({
     if (e.key === "x" || e.key === "X") {
       e.preventDefault();
       toggle();
+    } else if ((e.key === "w" || e.key === "W") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (openWhen()) e.preventDefault();
     }
   };
 
@@ -126,6 +153,13 @@ const TaskRow = memo(function TaskRow({
       data-dragging={dragging || undefined}
       style={dragStyle}
       inert={leaving}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setArmed(true)}
+      onFocus={() => setArmed(true)}
+      onContextMenu={(e) => {
+        // A long press on a touch screen is for other things.
+        if ((e.nativeEvent as PointerEvent).pointerType === "touch") return;
+        if (openWhen()) e.preventDefault();
+      }}
     >
       <Zero
         checked={done || leaving}
@@ -198,6 +232,16 @@ const TaskRow = memo(function TaskRow({
           >
             {quick === "tomorrow" ? "Tomorrow" : "Today"}
           </button>
+        )}
+        {canWhen && armed && (
+          <WhenPicker
+            look="icon"
+            label={`Day for “${task.title}”`}
+            due={task.due}
+            today={env.today}
+            handle={when}
+            onChange={(due) => env.setDue([task.id], due, movedMessage(due, env.today))}
+          />
         )}
       </span>
       {grip && !leaving && (

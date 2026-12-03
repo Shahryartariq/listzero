@@ -803,3 +803,39 @@ test.describe("navigation", () => {
     await expect(page.getByRole("heading", { name: "Done", level: 1 })).toBeVisible();
   });
 });
+
+test.describe("choosing a day", () => {
+  test("a row's day button, W and a right-click offer the same days, each with its date", async ({ page }) => {
+    test.skip(isPhone(page), "On a phone the day is set by swiping, or in the task sheet.");
+    await seed(page, [
+      { title: "Pay rent", due: day() },
+      { title: "Call mum", due: day() },
+    ]);
+    await page.goto("/today");
+    const rent = row(page, "Pay rent");
+    await rent.hover();
+    await rent.getByRole("combobox", { name: "Day for “Pay rent”" }).click();
+    await expect(page.getByRole("option").first()).toHaveText(/^Today/);
+    const tomorrow = page.getByRole("option", { name: /^Tomorrow/ });
+    await expect(tomorrow).toContainText(/[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/);
+    await expect(page.getByRole("option", { name: "Pick a date…" })).toBeVisible();
+    await tomorrow.click();
+    await expect(page.locator(".toasts")).toContainText("Moved to Tomorrow.");
+    await expect(rent).toBeHidden();
+    await page.locator(".toasts").getByRole("button", { name: "Undo" }).last().click();
+    await expect(rent).toBeVisible();
+
+    // W on the selected task opens the same list; Escape closes it.
+    await row(page, "Call mum").locator("[data-row]").focus();
+    await page.keyboard.press("w");
+    await expect(page.getByRole("listbox")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("listbox")).toBeHidden();
+
+    // And so does a right-click.
+    await row(page, "Call mum").click({ button: "right" });
+    await page.getByRole("option", { name: "No day" }).click();
+    await expect(page.locator(".toasts")).toContainText("Day removed.");
+    await expect(row(page, "Call mum")).toBeHidden();
+  });
+});

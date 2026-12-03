@@ -1034,6 +1034,26 @@ textarea.field {
   border-style: dashed;
 }
 
+/* Just the icon, like the other quiet buttons at the end of a row. */
+.picker--bare,
+.picker--bare[data-empty] {
+  justify-content: center;
+  width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-s);
+  background: none;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.picker--bare:hover,
+.picker--bare[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
 .picker__value {
   flex: 1 1 auto;
   min-width: 0;
@@ -1109,6 +1129,13 @@ textarea.field {
   text-overflow: ellipsis;
 }
 
+.picker__hint {
+  margin-left: 1.25rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .picker__check {
   display: inline-grid;
   margin-left: 0.5rem;
@@ -1123,12 +1150,13 @@ textarea.field {
 }
 
 /* The browser's calendar opens from a date input hidden under the Day chip. */
-.props__day {
+/* The day picker (components/WhenPicker.tsx), with the browser's calendar hidden under it. */
+.when {
   position: relative;
   display: inline-flex;
 }
 
-.props__calendar {
+.when__calendar {
   position: absolute;
   inset: 0;
   width: 100%;
