@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { TokenKind } from "../lib/parse";
 import type { Display } from "../lib/display";
-import type { TaskPatch } from "../lib/store";
+import type { Action, TaskPatch } from "../lib/store";
 import type { AppData, ListColor, Settings, Task } from "../lib/types";
 import type { Workspace } from "./workspace";
 
@@ -36,6 +36,8 @@ export interface Store {
   data: AppData;
   /** A shared list the person can only view: nothing here may change (see src/shared/sharedStore.ts). */
   readOnly?: boolean;
+  /** The tasks of a shared list: they stay in that list. */
+  shared?: boolean;
   /** The current local day, kept fresh across midnight. */
   today: string;
   /** False when the browser will not keep data after this visit. */
@@ -59,6 +61,8 @@ export interface Store {
   toggleTask(id: string): void;
   deleteTask(id: string): void;
   setDue(ids: string[], due: string | null, message: string): void;
+  /** Several changes at once (to selected tasks), with one message and one Undo for all of them. */
+  batch(actions: Action[], message: string): void;
   clearDone(): void;
   addList(name: string, color?: ListColor): string;
   updateList(id: string, patch: { name?: string; color?: ListColor }): void;

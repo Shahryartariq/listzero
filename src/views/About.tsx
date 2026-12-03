@@ -92,6 +92,10 @@ export function About() {
           On a phone, swipe a task to the right to finish it, or to the left to choose another day.
         </li>
         <li>
+          To change several tasks at once, select them: Ctrl-click or Shift-click on a computer, a long press on a
+          phone. A bar then gives them a day or a list, finishes them or deletes them.
+        </li>
+        <li>
           Tasks from earlier days show up as <strong>Carried over</strong>, with one button to move them or drop
           their dates. Nothing turns red.
         </li>
@@ -194,6 +198,12 @@ export function About() {
             <th scope="row">Choose a day for the selected task</th>
             <td>
               <kbd>W</kbd>, or right-click it
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">Select several tasks</th>
+            <td>
+              <kbd>Ctrl</kbd> or <kbd>Shift</kbd> with <kbd>Enter</kbd> or a click; <kbd>Esc</kbd> lets go
             </td>
           </tr>
           <tr>

@@ -65,6 +65,7 @@ export function sharedStore(personal: Store, list: SharedList): Store {
   return {
     ...personal,
     readOnly: !canEdit,
+    shared: true,
     data: view(),
     read: view,
     addFromText(lines: string[], defaults: AddDefaults = {}, off: ReadonlySet<TokenKind> = new Set()) {
@@ -117,6 +118,16 @@ export function sharedStore(personal: Store, list: SharedList): Store {
     },
     setDue(ids, due, message) {
       withUndo(message, commit({ type: "setDue", ids, due }));
+    },
+    batch(actions, message) {
+      if (actions.length === 0) return;
+      if (!canEdit) {
+        personal.notify("You can only view this list.");
+        return;
+      }
+      const before = view();
+      setTasks(actions.reduce(reducer, before).tasks);
+      withUndo(message, before.tasks);
     },
     clearDone() {
       withUndo("Finished tasks cleared for everyone in this list.", commit({ type: "clearDone" }));
