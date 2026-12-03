@@ -84,13 +84,17 @@ test.describe("display: layouts", () => {
   });
 
   test("Calendar layout: tasks on their days, month navigation, and a list for the chosen day", async ({ page }) => {
-    await seed(page, [
-      { title: "On the tenth", due: monthDay(10), color: "blue" },
-      { title: "Also the tenth", due: monthDay(10) },
-      { title: "On the twelfth", due: monthDay(12) },
-      { title: "Someday" },
-    ]);
-    await page.goto("/inbox");
+    await seed(
+      page,
+      [
+        { title: "On the tenth", due: monthDay(10), color: "blue", listId: "work" },
+        { title: "Also the tenth", due: monthDay(10), listId: "work" },
+        { title: "On the twelfth", due: monthDay(12), listId: "work" },
+        { title: "Someday", listId: "work" },
+      ],
+      LISTS,
+    );
+    await page.goto("/list/work");
     await pick(page, "Calendar");
     const monthTitle = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(new Date());
     await expect(page.locator(".cal__month")).toHaveText(monthTitle);
@@ -113,8 +117,8 @@ test.describe("display: layouts", () => {
 
   test("Calendar layout: dragging a task to another day moves it, with Undo", async ({ page }) => {
     test.skip(isPhone(page), "On a phone the day cells show counts; the day is changed in the task sheet.");
-    await seed(page, [{ title: "Movable", due: monthDay(10) }]);
-    await page.goto("/inbox");
+    await seed(page, [{ title: "Movable", due: monthDay(10), listId: "work" }], LISTS);
+    await page.goto("/list/work");
     await pick(page, "Calendar");
     const twelfth = page.locator(`td[data-day="${monthDay(12)}"]`);
     await page.locator('[data-cal-task="seed-1"]').dragTo(twelfth);

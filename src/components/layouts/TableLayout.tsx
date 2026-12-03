@@ -103,10 +103,14 @@ export function TableLayout({ tasks, sort, onSort }: TableLayoutProps) {
                 )}
                 {shown.has("list") && (
                   <td>
-                    <span className="meta">
-                      {list && <span className="dot" style={{ "--dot": `var(--c-${list.color})` } as React.CSSProperties} />}
-                      {list ? list.name : "Inbox"}
-                    </span>
+                    {list ? (
+                      <span className="meta">
+                        <span className="dot" style={{ "--dot": `var(--c-${list.color})` } as React.CSSProperties} />
+                        {list.name}
+                      </span>
+                    ) : (
+                      <Unset label="No list" />
+                    )}
                   </td>
                 )}
               </tr>

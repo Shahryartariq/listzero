@@ -31,7 +31,7 @@ export interface Task {
   id: string;
   title: string;
   notes: string;
-  /** null means the task lives in the Inbox. */
+  /** null: no list. A task with no list and no day is in the Inbox. */
   listId: string | null;
   /** Local calendar day, YYYY-MM-DD. */
   due: string | null;

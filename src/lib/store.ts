@@ -127,7 +127,7 @@ export function reducer(state: AppData, action: Action): AppData {
       };
 
     case "deleteList":
-      // Tasks are never deleted with their list; they fall back to the Inbox.
+      // Tasks are never deleted with their list; they keep their day, without a list.
       return {
         ...state,
         lists: state.lists.filter((l) => l.id !== action.id),
@@ -208,8 +208,14 @@ export function upcomingView(data: AppData, today: string): DayGroup[] {
     .map(([day, tasks]) => ({ day, tasks: tasks.sort(compareTasks) }));
 }
 
+/**
+ * The Inbox holds what is not planned yet: tasks with no day and no list. Giving a task a day or a
+ * list moves it out, to Today, Upcoming or the list.
+ */
+export const inInbox = (t: Task): boolean => t.due === null && t.listId === null;
+
 export function inboxView(data: AppData): Task[] {
-  return data.tasks.filter((t) => isOpen(t) && t.listId === null).sort(compareByDayThenRank);
+  return data.tasks.filter((t) => isOpen(t) && inInbox(t)).sort(compareTasks);
 }
 
 export function listView(data: AppData, listId: string): Task[] {
@@ -316,7 +322,7 @@ export function boardView(
 ): BoardView {
   const inScope = (t: Task): boolean => {
     if (scope === "all") return true;
-    if (scope === "inbox") return t.listId === null;
+    if (scope === "inbox") return inInbox(t);
     if (scope === "today") return t.completedAt !== null || (t.due !== null && t.due <= today);
     return t.listId === scope;
   };

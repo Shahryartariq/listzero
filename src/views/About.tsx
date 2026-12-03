@@ -74,6 +74,10 @@ export function About() {
         </tbody>
       </table>
       <p>Paste several lines at once and each line becomes its own task.</p>
+      <p>
+        A task with no day and no list waits in the <strong>Inbox</strong>. Give it a day or a list and it moves
+        there.
+      </p>
 
       <h2>One day at a time</h2>
       <ul>
