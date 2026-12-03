@@ -31,8 +31,12 @@ test.describe("capture", () => {
     await expect(page.locator(".toasts")).toContainText("Added to Tomorrow.");
     await expect(row(page, "Call the dentist")).toBeHidden();
 
-    await page.goto("/upcoming");
+    // Show opens the page the task went to and puts the focus on it.
+    await page.locator(".toasts").getByRole("button", { name: "Show" }).click();
+    await expect(page).toHaveURL(/\/upcoming$/);
     const added = row(page, "Call the dentist");
+    await expect(added.locator("[data-row]")).toBeFocused();
+    await expect(page.locator(".toasts")).not.toContainText("Added to Tomorrow.");
     await expect(added).toContainText("15m");
     await expect(added).toContainText("Health");
     await expect(added.getByRole("checkbox")).toHaveAttribute("data-priority", "1");
