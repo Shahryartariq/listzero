@@ -330,7 +330,7 @@ test.describe("flows that were missing", () => {
   test("the shortcut to Settings is listed with the others", async ({ page }) => {
     test.skip(isPhone(page), "Keyboard shortcuts are for keyboards.");
     await page.goto("/about");
-    await expect(page.getByRole("row", { name: /Go to Inbox, Today, Upcoming, Board, Done, Focus, Settings/ })).toContainText("S");
+    await expect(page.getByRole("row", { name: /Go to Inbox, Today, Upcoming, Board, Done, Focus, Plan my day, Settings/ })).toContainText("S");
     await page.locator("body").press("g");
     await page.locator("body").press("s");
     await expect(page).toHaveURL(/\/settings$/);

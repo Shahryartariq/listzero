@@ -794,6 +794,113 @@ a {
   padding-bottom: 0.2rem;
 }
 
+/* The way into Plan my day, under Today's summary. */
+.zero-head__plan {
+  margin-top: 0.6rem;
+}
+
+.zero-head__sort {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* Plan my day (views/Plan.tsx): one task at a time, and a choice for it. */
+.plan__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.plan__card {
+  margin-top: 1.5rem;
+  padding: 1.5rem 1.5rem 1.35rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-l);
+  background: var(--glass);
+  box-shadow:
+    inset 0 1px 0 var(--shine),
+    var(--tile-shadow);
+  animation: rise 0.25s var(--ease);
+}
+
+.plan__from {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.plan__title {
+  margin: 0.35rem 0 0.5rem;
+  font-size: clamp(1.4rem, 4vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.plan__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+}
+
+.plan__meta:empty {
+  display: none;
+}
+
+.plan__choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.plan__choice {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.05rem;
+  min-height: 3.5rem;
+}
+
+/* On a phone: Today across the width, the other two side by side under it. */
+@media (max-width: 40rem) {
+  .plan__choices {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .plan__choice:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+.plan__hint {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  opacity: 0.75;
+}
+
+.plan__more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.plan__keys {
+  margin-top: 1.75rem;
+}
+
+@media (hover: none) {
+  .plan__keys {
+    display: none;
+  }
+}
+
+.plan__end {
+  margin-top: 1.5rem;
+}
+
 /* How much of today is behind you. */
 .progress {
   height: 0.5rem;

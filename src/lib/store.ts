@@ -218,6 +218,11 @@ export function inboxView(data: AppData): Task[] {
   return data.tasks.filter((t) => isOpen(t) && inInbox(t)).sort(compareTasks);
 }
 
+/** What Plan my day goes through: tasks left from earlier days (oldest first), then the Inbox. */
+export function planQueue(data: AppData, today: string): Task[] {
+  return [...todayView(data, today).carried, ...inboxView(data)];
+}
+
 export function listView(data: AppData, listId: string): Task[] {
   return data.tasks.filter((t) => isOpen(t) && t.listId === listId).sort(compareByDayThenRank);
 }

@@ -39,6 +39,7 @@ const GO: Record<string, string> = {
   b: "/board",
   d: "/done",
   f: "/focus",
+  p: "/plan",
   s: "/settings",
 };
 

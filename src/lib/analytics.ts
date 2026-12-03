@@ -21,6 +21,7 @@ const SCREENS: Record<string, string> = {
   "/board": "Board",
   "/done": "Done",
   "/focus": "Focus",
+  "/plan": "Plan my day",
   "/search": "Search",
   "/settings": "Settings",
   "/about": "How it works",
