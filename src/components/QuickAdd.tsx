@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import { REPEAT_LABEL, describeDay, describeMinutes, describeTime } from "../lib/dates";
 import { parseTask, splitLines, type Parsed, type Token, type TokenKind } from "../lib/parse";
 import { findList } from "../lib/store";
@@ -69,6 +69,21 @@ export function QuickAdd({ defaults, staysHere }: QuickAddProps) {
   useEffect(() => {
     if (wantsFocus) input.current?.focus();
   }, [wantsFocus]);
+
+  // The app icon's "Add a task" shortcut opens /inbox?add.
+  const [params, setParams] = useSearchParams();
+  const fromIcon = params.has("add");
+  useEffect(() => {
+    if (!fromIcon) return;
+    input.current?.focus();
+    setParams(
+      (now) => {
+        now.delete("add");
+        return now;
+      },
+      { replace: true },
+    );
+  }, [fromIcon, setParams]);
 
   const parsed = useMemo(() => parseTask(text, new Date(), off), [text, off]);
   const ready = text.trim().length > 0;

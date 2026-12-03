@@ -10,7 +10,7 @@
       "destination": "/api"
     },
     {
-      "source": "/(today|inbox|upcoming|board|done|focus|search|settings|menu|sign-in|sign-up|verify-email|forgot-password|reset-password|two-factor|account|admin)",
+      "source": "/(today|inbox|upcoming|board|done|focus|search|settings|menu|share|sign-in|sign-up|verify-email|forgot-password|reset-password|two-factor|account|admin)",
       "destination": "/index.html"
     },
     {

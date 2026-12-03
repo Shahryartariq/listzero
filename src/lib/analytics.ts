@@ -25,6 +25,7 @@ const SCREENS: Record<string, string> = {
   "/settings": "Settings",
   "/about": "How it works",
   "/menu": "Menu",
+  "/share": "Share to Listzero",
   "/list": "List",
   "/shared": "Shared list",
   "/join": "Join a list",
