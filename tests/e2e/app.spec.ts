@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, choose, day, isPhone, row, seed } from "./helpers";
+import { addTask, choose, day, isPhone, row, seed, swipe } from "./helpers";
 
 test.describe("capture", () => {
   test("a first visit starts at zero, and a new task survives a reload", async ({ page }) => {
@@ -273,7 +273,7 @@ test.describe("task details", () => {
     await seed(page, [{ title: "Plan trip", due: day() }]);
     await page.goto("/today?task=seed-1");
     const sheet = page.getByRole("dialog", { name: "Task" });
-    await choose(page, "Day", "Tomorrow");
+    await choose(page, "Day", /^Tomorrow/);
     await expect(sheet.getByRole("combobox", { name: "Day" })).toHaveText("Tomorrow");
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(row(page, "Plan trip")).toBeHidden();
@@ -836,6 +836,36 @@ test.describe("choosing a day", () => {
     await row(page, "Call mum").click({ button: "right" });
     await page.getByRole("option", { name: "No day" }).click();
     await expect(page.locator(".toasts")).toContainText("Day removed.");
+    await expect(row(page, "Call mum")).toBeHidden();
+  });
+});
+
+test.describe("swiping on a phone", () => {
+  test("right finishes a task, left chooses its day, and a short swipe does nothing", async ({ page }) => {
+    test.skip(!isPhone(page), "Swiping is for touch screens.");
+    await seed(page, [
+      { title: "Pay rent", due: day() },
+      { title: "Call mum", due: day() },
+    ]);
+    await page.goto("/today");
+
+    await swipe(page, row(page, "Pay rent"), 220);
+    await expect(page.locator(".toasts")).toContainText("Done.");
+    await expect(row(page, "Pay rent")).toBeHidden();
+    await page.locator(".toasts").getByRole("button", { name: "Undo" }).click();
+    await expect(row(page, "Pay rent")).toBeVisible();
+
+    // Too short to count: the task stays, and the sheet does not open either.
+    await swipe(page, row(page, "Call mum"), -40);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(row(page, "Call mum")).not.toHaveAttribute("data-swipe");
+
+    await swipe(page, row(page, "Call mum"), -220);
+    const sheet = page.getByRole("dialog", { name: "Day for “Call mum”" });
+    await expect(sheet.getByRole("button", { name: /^Today/ })).toHaveAttribute("aria-pressed", "true");
+    await sheet.getByRole("button", { name: /^Tomorrow/ }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(page.locator(".toasts")).toContainText("Moved to Tomorrow.");
     await expect(row(page, "Call mum")).toBeHidden();
   });
 });

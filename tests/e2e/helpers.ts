@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -81,7 +81,24 @@ export async function openDisplay(page: Page) {
 }
 
 /** Picks an option in one of the app's pickers: a combobox that opens a list of options. */
-export async function choose(page: Page, name: string, option: string) {
+/** Picks an option from a Picker. Day choices are named with their date ("Tomorrow Fri 4 Dec"): pass a RegExp. */
+export async function choose(page: Page, name: string, option: string | RegExp) {
   await page.getByRole("combobox", { name, exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: typeof option === "string" ? true : undefined }).click();
+}
+
+/** Swipes a finger sideways across an element by `dx` pixels, as a touch screen would send it. */
+export async function swipe(page: Page, target: Locator, dx: number) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("Nothing to swipe");
+  const cdp = await page.context().newCDPSession(page);
+  const y = box.y + box.height / 2;
+  const x = box.x + box.width / 2 - dx / 2;
+  const at = (px: number) => [{ x: Math.round(px), y: Math.round(y) }];
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(x) });
+  for (let i = 1; i <= 8; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(x + (dx * i) / 8) });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
 }

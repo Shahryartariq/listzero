@@ -89,6 +89,9 @@ export function About() {
           full day is in <Link to="/settings">Settings</Link>.
         </li>
         <li>
+          On a phone, swipe a task to the right to finish it, or to the left to choose another day.
+        </li>
+        <li>
           Tasks from earlier days show up as <strong>Carried over</strong>, with one button to move them or drop
           their dates. Nothing turns red.
         </li>

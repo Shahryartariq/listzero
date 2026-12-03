@@ -19,8 +19,8 @@ interface WhenPickerProps {
   handle?: Ref<WhenHandle>;
 }
 
-/** Opens the browser's calendar from the hidden date input under the picker. */
-function openCalendar(input: HTMLInputElement | null) {
+/** Opens the browser's calendar from a hidden date input. */
+export function openCalendar(input: HTMLInputElement | null) {
   try {
     input?.showPicker();
   } catch {

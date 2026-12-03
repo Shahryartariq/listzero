@@ -8,6 +8,7 @@ import { useStore } from "../state/store-context";
 import { useOpenTask } from "../state/useOpenTask";
 import { Icon } from "./Icon";
 import { useReorder, type GripProps } from "./useReorder";
+import { DaySheet } from "./DaySheet";
 import { WhenPicker, type WhenHandle } from "./WhenPicker";
 
 /**
@@ -24,6 +25,8 @@ interface RowEnv {
   toggle(id: string): void;
   open(id: string): void;
   setDue(ids: string[], due: string | null, message: string): void;
+  /** Opens the day choices as a sheet (after a swipe to the left on a touch screen). */
+  pickDay(id: string): void;
 }
 
 interface TaskRowProps {
@@ -49,6 +52,18 @@ interface TaskRowProps {
 }
 
 const LEAVE_MS = 320;
+
+/** How far a swipe must go to count: a third of the row, at most 7.5rem. */
+const swipeLimit = (row: HTMLElement) => Math.min(row.offsetWidth / 3, 120);
+
+/** A touch that is following a finger across a row. */
+interface Swipe {
+  pointer: number;
+  x: number;
+  y: number;
+  /** Set once the finger has gone sideways more than up or down. */
+  sideways: boolean;
+}
 
 export function Zero({
   checked,
@@ -125,6 +140,27 @@ const TaskRow = memo(function TaskRow({
     if (!when.current?.open()) env.open(task.id);
   }, [armed, env, task.id]);
 
+  // On a touch screen: swipe right to finish (or bring back) a task, left to choose its day.
+  const swipe = useRef<Swipe | null>(null);
+  const [dx, setDx] = useState(0);
+  const [limit, setLimit] = useState(120);
+  const swiped = useRef(false);
+  const canSwipe = !leaving && !env.readOnly;
+  const endSwipe = (row: HTMLElement) => {
+    const s = swipe.current;
+    swipe.current = null;
+    setDx(0);
+    if (!s?.sideways) return;
+    swiped.current = true;
+    const reach = swipeLimit(row);
+    if (dx >= reach) toggle();
+    else if (dx <= -reach && !done) env.pickDay(task.id);
+  };
+  const reached = Math.abs(dx) >= limit;
+  useEffect(() => {
+    if (reached) navigator.vibrate?.(8);
+  }, [reached]);
+
   const toggle = () => {
     if (leaving) return;
     // The task is saved as finished right away; only the row lingers.
@@ -151,8 +187,53 @@ const TaskRow = memo(function TaskRow({
       data-leaving={leaving}
       data-task={leaving ? undefined : task.id}
       data-dragging={dragging || undefined}
-      style={dragStyle}
+      style={
+        dx !== 0
+          ? ({
+              ...dragStyle,
+              "--swipe-x": `${dx}px`,
+              "--swipe-p": `${Math.round(Math.min(1, Math.abs(dx) / limit) * 100)}%`,
+            } as CSSProperties)
+          : dragStyle
+      }
       inert={leaving}
+      data-swipe={dx > 0 ? "right" : dx < 0 ? "left" : undefined}
+      data-reached={(dx !== 0 && reached) || undefined}
+      onPointerDown={(e) => {
+        swiped.current = false;
+        if (e.pointerType !== "touch" || !canSwipe || (e.target as Element).closest(".row__grip")) return;
+        swipe.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, sideways: false };
+      }}
+      onPointerMove={(e) => {
+        const s = swipe.current;
+        if (!s || e.pointerId !== s.pointer) return;
+        const mx = e.clientX - s.x;
+        if (!s.sideways) {
+          if (Math.abs(mx) < 12) return;
+          // Up or down is scrolling; leave it to the browser.
+          if (Math.abs(e.clientY - s.y) > Math.abs(mx)) {
+            swipe.current = null;
+            return;
+          }
+          s.sideways = true;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          setLimit(swipeLimit(e.currentTarget));
+        }
+        // A finished task can only be brought back (to the right).
+        setDx(done ? Math.max(0, mx) : mx);
+      }}
+      onPointerUp={(e) => swipe.current && endSwipe(e.currentTarget)}
+      onPointerCancel={() => {
+        swipe.current = null;
+        setDx(0);
+      }}
+      onClickCapture={(e) => {
+        // The tap that ends a swipe is not a tap on the task.
+        if (!swiped.current) return;
+        swiped.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }}
       onPointerEnter={(e) => e.pointerType === "mouse" && setArmed(true)}
       onFocus={() => setArmed(true)}
       onContextMenu={(e) => {
@@ -244,6 +325,11 @@ const TaskRow = memo(function TaskRow({
           />
         )}
       </span>
+      {dx !== 0 && (
+        <span className="row__swipe" aria-hidden="true">
+          <Icon name={dx > 0 ? (done ? "undo" : "check") : "calendar"} size={22} />
+        </span>
+      )}
       {grip && !leaving && (
         <button
           type="button"
@@ -288,14 +374,17 @@ export function TaskRows({
     (ids: string[], due: string | null, message: string) => latest.current.store.setDue(ids, due, message),
     [],
   );
+  const [dayFor, setDayFor] = useState<string | null>(null);
+  const pickDay = useCallback((id: string) => setDayFor(id), []);
   const today = store.today;
   const details = !store.data.settings.quiet;
   const readOnly = store.readOnly === true;
   const lists = store.data.lists;
   const env = useMemo<RowEnv>(
-    () => ({ today, details, readOnly, lists, toggle, open, setDue }),
-    [today, details, readOnly, lists, toggle, open, setDue],
+    () => ({ today, details, readOnly, lists, toggle, open, setDue, pickDay }),
+    [today, details, readOnly, lists, toggle, open, setDue, pickDay],
   );
+  const dayTask = dayFor ? tasks.find((t) => t.id === dayFor) : undefined;
   const help = useId();
   // Nothing moves in a list the person can only view.
   const move = store.readOnly ? undefined : onMove;
@@ -375,6 +464,14 @@ export function TaskRows({
             {reorder.said}
           </p>
         </>
+      )}
+      {dayTask && (
+        <DaySheet
+          task={dayTask}
+          today={today}
+          onClose={() => setDayFor(null)}
+          onPick={(due) => setDue([dayTask.id], due, movedMessage(due, today))}
+        />
       )}
     </>
   );
