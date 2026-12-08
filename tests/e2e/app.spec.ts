@@ -1052,7 +1052,9 @@ test.describe("reminders", () => {
     await page.goto("/settings");
     await expect(page.getByText("Tasks with a time can remind you.")).toBeVisible();
     await choose(page, "Remind me", "At the task’s time");
-    await expect(page.getByText(/Reminders show while Listzero is open/)).toBeVisible();
+    // What the line says depends on the browser (notifications allowed, blocked or missing); it is on either way.
+    await expect(page.getByText("Tasks with a time can remind you.")).toHaveCount(0);
+    await expect(page.getByText(/reminders (show|reach)/i)).toBeVisible();
 
     const toasts = page.locator(".toasts");
     await expect(toasts).toContainText(/Call the dentist\. At \d{1,2}(:\d{2})? (am|pm)\./);
