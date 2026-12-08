@@ -246,7 +246,10 @@ test.describe("display: sort, filter and reset", () => {
     await expect(page.getByRole("table")).toHaveCount(0);
     await expect(row(page, "Charlie report")).toBeVisible();
     await expect(page.getByRole("button", { name: "Display", exact: true })).toBeVisible();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("listzero:v1") ?? "{}").settings.display)).toEqual({});
+    // Saved a moment later: quick changes are written together (StoreProvider).
+    await expect
+      .poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("listzero:v1") ?? "{}").settings.display))
+      .toEqual({});
   });
 
   test("a filter on Today hides the offer to move tasks, which counts every task", async ({ page }) => {
