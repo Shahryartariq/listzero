@@ -273,7 +273,7 @@ test.describe("task details", () => {
     await seed(page, [{ title: "Plan trip", due: day() }]);
     await page.goto("/today?task=seed-1");
     const sheet = page.getByRole("dialog", { name: "Task" });
-    await choose(page, "Day", "Tomorrow");
+    await choose(page, "Day", /^Tomorrow/);
     await expect(sheet.getByRole("combobox", { name: "Day" })).toHaveText("Tomorrow");
     await sheet.getByRole("button", { name: "Close" }).click();
     await expect(row(page, "Plan trip")).toBeHidden();
