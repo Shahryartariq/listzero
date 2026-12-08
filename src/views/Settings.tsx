@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { Picker } from "../components/Picker";
+import { REMIND_CHOICES, remindLabel } from "../lib/reminders";
 import { Link } from "react-router";
 import { Appearance } from "../components/Appearance";
 import { Icon } from "../components/Icon";
@@ -84,6 +86,8 @@ export function Settings() {
         </div>
         <p className="hint">Past this, Today offers to move the rest to tomorrow.</p>
       </div>
+
+      <Reminders />
 
       <div className="setting">
         <span className="setting__name" id="calm-label">
@@ -264,6 +268,75 @@ export function Settings() {
           onClose={() => setPendingBackup(null)}
         />
       )}
+    </div>
+  );
+}
+
+type Permission = NotificationPermission | "unsupported";
+
+const permissionNow = (): Permission => ("Notification" in window ? Notification.permission : "unsupported");
+
+/** "Remind me": off, or at a task's time or some minutes before. Set for this device. */
+function Reminders() {
+  const store = useStore();
+  const config = useAccountConfig();
+  const before = store.data.settings.remindBefore;
+  const [permission, setPermission] = useState<Permission>(permissionNow);
+  const inAccount = store.workspace.kind === "account";
+  // An iPhone or iPad shows notifications only from an app added to the Home Screen.
+  const iosTab = /iPhone|iPad|iPod/.test(navigator.userAgent) && (navigator as { standalone?: boolean }).standalone !== true;
+  const closedToo = inAccount && Boolean(config?.push) && permission === "granted" && "PushManager" in window;
+
+  const choose = (value: string) => {
+    if (value === "off") {
+      store.updateSettings({ remindBefore: null });
+      return;
+    }
+    const minutes = Number(value);
+    // Asked here, on the person's own click: browsers only let a site ask then.
+    if (permissionNow() === "default") {
+      void Notification.requestPermission().then(setPermission, () => setPermission(permissionNow()));
+    }
+    store.updateSettings({ remindBefore: minutes });
+  };
+
+  let hint: string;
+  if (before === null) {
+    hint = "Tasks with a time can remind you. This is set for this device.";
+  } else if (permission === "denied") {
+    hint =
+      "Notifications are blocked for Listzero in this browser, so reminders show inside the app while it is open. Allow them in the browser’s site settings to get notifications.";
+  } else if (permission === "unsupported" || iosTab) {
+    hint = iosTab
+      ? "On iPhone and iPad, add Listzero to the Home Screen to get notifications. Until then, reminders show inside the app while it is open."
+      : "This browser can’t show notifications, so reminders show inside the app while it is open.";
+  } else if (closedToo) {
+    hint = "Reminders reach this device even when Listzero is closed.";
+  } else if (config?.accounts && !inAccount) {
+    hint = "Reminders show while Listzero is open. Sign in to get them when it is closed too.";
+  } else {
+    hint = "Reminders show while Listzero is open, in a tab or installed.";
+  }
+
+  return (
+    <div className="setting">
+      <span className="setting__name" id="remind-label">
+        Reminders
+      </span>
+      <div className="setting__row">
+        <Picker
+          label="Remind me"
+          value={before === null ? "off" : String(before)}
+          options={[
+            { value: "off", label: "Off" },
+            ...REMIND_CHOICES.map((m) => ({ value: String(m), label: remindLabel(m) })),
+          ]}
+          onChange={choose}
+        />
+      </div>
+      <p className="hint" aria-live="polite">
+        {hint}
+      </p>
     </div>
   );
 }

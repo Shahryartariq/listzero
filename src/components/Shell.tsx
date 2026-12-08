@@ -20,6 +20,7 @@ import { SideTips } from "./SideTips";
 import { useShowOnArrival } from "../state/useShowTask";
 import { SelectionProvider } from "../state/selection";
 import { SelectionBar } from "./SelectionBar";
+import { useReminders } from "../state/useReminders";
 
 // The task sheet is the largest single component and is only needed once a task is opened.
 const TaskSheet = lazyView(() => import("./TaskSheet").then((m) => m.TaskSheet));
@@ -197,6 +198,7 @@ export function Shell() {
   const navigate = useNavigate();
   const location = useLocation();
   useShowOnArrival();
+  useReminders();
   const [newList, setNewList] = useState(false);
   const [appearance, setAppearance] = useState(false);
   const pendingG = useRef(0);

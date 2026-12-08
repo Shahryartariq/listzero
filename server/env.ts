@@ -23,6 +23,10 @@ export interface ServerConfig {
   emailDelivery: boolean;
   /** New accounts must click a link in an email before they can sign in. Needs email delivery. */
   verificationRequired: boolean;
+  /** Keys for sending reminders to a closed app (Web Push, "VAPID"). null: reminders only while open. */
+  push: { publicKey: string; privateKey: string; subject: string } | null;
+  /** What the outside clock (cron-job.org) sends to /api/reminders/run. null: nobody can run it. */
+  cronSecret: string | null;
 }
 
 type Env = Record<string, string | undefined>;
@@ -114,8 +118,27 @@ export function readConfig(env: Env, options: { emailOutbox?: boolean } = {}): C
       pwnedPasswordCheck: value(env, "PWNED_PASSWORD_CHECK") !== "false",
       emailDelivery,
       verificationRequired: emailDelivery && value(env, "REQUIRE_EMAIL_VERIFICATION") !== "false",
+      push: pushKeys(env, baseURL),
+      cronSecret: (value(env, "CRON_SECRET")?.length ?? 0) >= 32 ? (value(env, "CRON_SECRET") ?? null) : null,
     },
   };
+}
+
+/**
+ * The key pair reminders are sent with, made once with `npx web-push generate-vapid-keys`. Both
+ * halves are URL-safe base64: the public key is 65 bytes, the private one 32.
+ */
+function pushKeys(env: Env, baseURL: string): ServerConfig["push"] {
+  const publicKey = value(env, "VAPID_PUBLIC_KEY");
+  const privateKey = value(env, "VAPID_PRIVATE_KEY");
+  if (!publicKey || !privateKey) return null;
+  if (!/^[A-Za-z0-9_-]{86,88}$/.test(publicKey) || !/^[A-Za-z0-9_-]{42,44}$/.test(privateKey)) {
+    console.warn("[api] reminders: VAPID_PUBLIC_KEY or VAPID_PRIVATE_KEY does not look like a key; reminders only while open");
+    return null;
+  }
+  // Push services want a way to reach whoever sends: a mailto: or the site's https address.
+  const subject = value(env, "VAPID_SUBJECT") ?? (baseURL.startsWith("https://") ? baseURL : "mailto:no-reply@localhost");
+  return { publicKey, privateKey, subject };
 }
 
 /**

@@ -8,12 +8,25 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "./app";
 import type { Database } from "./auth";
 import { outboxMailer, type Mail } from "./email";
+import type { PushMessage, PushSender, PushTarget } from "./push";
 import { readConfig } from "./env";
 import * as schema from "./schema";
 
 export const SITE = "http://localhost:4173";
 
-export async function testApp(env: Record<string, string> = {}) {
+/** A push service in memory: what was sent where, and addresses that are "gone". */
+export function testPush() {
+  const sent: { target: PushTarget; message: PushMessage }[] = [];
+  const gone = new Set<string>();
+  const send: PushSender = async (target, message) => {
+    if (gone.has(target.endpoint)) return "gone";
+    sent.push({ target, message });
+    return "sent";
+  };
+  return { send, sent, gone };
+}
+
+export async function testApp(env: Record<string, string> = {}, extras: { push?: PushSender } = {}) {
   const { config, missing } = readConfig(
     {
       DATABASE_URL: "pglite://memory",
@@ -29,7 +42,7 @@ export async function testApp(env: Record<string, string> = {}) {
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder: new URL("../drizzle", import.meta.url).pathname });
   const outbox: Mail[] = [];
-  const app = createApp({ config, missing, db: db as unknown as Database, mailer: outboxMailer(outbox, false) });
+  const app = createApp({ config, missing, db: db as unknown as Database, mailer: outboxMailer(outbox, false), push: extras.push });
   return { app, outbox, db: db as unknown as Database, config, close: () => client.close() };
 }
 

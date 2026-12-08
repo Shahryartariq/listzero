@@ -277,3 +277,44 @@ export const activity = pgTable(
   },
   (table) => [index("activity_user_id_idx").on(table.userId), index("activity_seen_at_idx").on(table.seenAt)],
 );
+
+// ---------------------------------------------------------------- Reminders
+
+/**
+ * Where to send a signed-in person's reminders when Listzero is closed: one row per device that
+ * turned them on (a Web Push subscription), with that device's time zone and how many minutes
+ * before a task's time it wants them.
+ */
+export const pushSubscription = pgTable(
+  "push_subscription",
+  {
+    endpoint: text("endpoint").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    timeZone: text("time_zone").notNull(),
+    beforeMinutes: integer("before_minutes").notNull().default(0),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [index("push_subscription_user_id_idx").on(table.userId)],
+);
+
+/**
+ * Reminders already sent, so the clock calling every minute sends each one once. `occurrence` is
+ * the task's day and time ("2026-12-08T17:30"): a task moved to a new time gets a new reminder.
+ * Rows older than a few days are cleared as it goes.
+ */
+export const reminderSent = pgTable(
+  "reminder_sent",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    taskId: text("task_id").notNull(),
+    occurrence: text("occurrence").notNull(),
+    sentAt: timestamp("sent_at").defaultNow().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.taskId, table.occurrence] })],
+);

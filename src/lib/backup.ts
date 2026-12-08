@@ -2,6 +2,7 @@
 
 import { isDay, isTime } from "./dates";
 import { readDisplays } from "./display";
+import { REMIND_CHOICES } from "./reminders";
 import {
   DEFAULT_SETTINGS,
   LIST_COLORS,
@@ -120,6 +121,7 @@ function readSettings(v: unknown): Settings {
     calm: v.calm === true,
     analytics: v.analytics !== false,
     sidebarCollapsed: v.sidebarCollapsed === true,
+    remindBefore: (REMIND_CHOICES as readonly unknown[]).includes(v.remindBefore) ? (v.remindBefore as number) : null,
   };
 }
 

@@ -93,6 +93,10 @@ export function About() {
           full day is in <Link to="/settings">Settings</Link>.
         </li>
         <li>
+          <strong>Reminders</strong>: in <Link to="/settings">Settings</Link>, choose to be reminded at a task’s time
+          or a little before. They show while Listzero is open; with an account they also reach a closed app.
+        </li>
+        <li>
           <strong>Plan my day</strong>, on Today, goes through what is left from earlier days and what waits in the
           Inbox, one task at a time: today, tomorrow, next week, already done, deleted, or not now.
         </li>
@@ -306,6 +310,13 @@ export function About() {
       )}
       {accounts && (
         <p>
+          With reminders on and an account signed in, the server also keeps where to reach this device (a push
+          address from your browser) and its time zone, and sends each reminder, the task’s name and time, through
+          your browser’s push service (Google, Apple, Mozilla or Microsoft), encrypted so that service can’t read it.
+        </p>
+      )}
+      {accounts && (
+        <p>
           A shared list is stored on the server with its tasks, and everyone in it can see the names and email
           addresses of the others. Deleting your account deletes the shared lists you own, for everyone in them.
         </p>
@@ -313,7 +324,6 @@ export function About() {
 
       <h2>What it does not do</h2>
       <ul>
-        <li>No reminders or notifications. Times are shown on the task, but nothing rings.</li>
         <li>
           {accounts
             ? "No team spaces, comments or chat. Shared lists are for a few people."

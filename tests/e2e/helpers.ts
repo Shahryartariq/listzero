@@ -12,6 +12,7 @@ export function day(offset = 0): string {
 export interface SeedTask {
   title: string;
   due?: string | null;
+  time?: string | null;
   priority?: number;
   listId?: string | null;
   notes?: string;

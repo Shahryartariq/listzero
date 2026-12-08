@@ -55,18 +55,28 @@ Listzero is built around those three moments.
   | `p1` `p2` `p3` | the priority |
   | `15m` `1h` `1h 30m` | how long it takes |
 
-- **Views:** Inbox, Today, Upcoming (grouped by day, with the planned time per day), Board, your own lists, Done,
-  Search.
+- **Views:** Inbox (what is not planned yet: no day, no list), Today, Upcoming (grouped by day, with the planned
+  time per day), Board, your own lists, Done, Search.
+- **Plan my day:** one task at a time through what is left from earlier days and the Inbox: today, tomorrow, next
+  week, done, delete or not now. It ends with what Today holds and how long it should take.
+- **One day menu everywhere:** Today, Tomorrow, This weekend, Next week, No day or a date, each with its date shown.
+  On a row: the calendar button, `W`, or a right-click.
+- **Phone gestures:** swipe a task right to finish it, left to choose its day; a long press starts selecting.
+- **Select several tasks** (Ctrl- or Shift-click, or a long press) and give them a day or a list, finish or delete
+  them together, with one Undo.
+- **Reminders** at a task's time or a little before: inside the app while it is open, and as notifications on a
+  closed app for signed-in accounts (Web Push).
+- **Add from anywhere:** the installed app's icon has "Add a task", and other apps can Share to Listzero.
 - **Board:** a Kanban view with To do, Doing and Done today. Move cards with the buttons on each card or by
   dragging; show today's tasks, the Inbox, one list or everything. More than three in Doing gets a gentle note,
   never a block. On a phone it shows one column at a time.
 - **Display:** a button on Inbox, Today, Upcoming and every list. It changes the layout (List, Cards, Board,
   Calendar or Table), the sort order (suggested, priority, day, name, newest, shortest) and which tasks show
-  (by priority, colour, list, in progress, or 15 minutes or less). Each view remembers its own choice. A note says
+  (by priority, list, in progress, or 15 minutes or less). Each view remembers its own choice. A note says
   how many tasks a filter hides, and Reset puts the view back. In the calendar, drag a task to another day; in the
   table, click a heading to sort.
-- **Tasks:** steps, notes, day and time, repeats, priority, length, list, and a colour of your choice that tints
-  the task everywhere. Changes save as you type.
+- **Tasks:** steps, notes, day and time, repeats, priority, length and list. Changes save as you type. A task
+  added to another page says where it went, with a Show button.
 - **Focus:** one task at a time, "Not now" to skip without losing it, a 2-minute start timer.
 - **Undo** on finish, delete and every bulk move. Undo is withdrawn the moment anything else changes, so it can
   never roll back later work.
@@ -81,7 +91,8 @@ Listzero is built around those three moments.
   turn the small animations off.
 - **Today's progress** as a bar that fills as you finish things.
 - **Phone layout** with a bottom tab bar; installable; works offline.
-- **Keyboard:** `Q` add, `/` search, `J` `K` move, `X` finish, `G` then `I` `T` `U` `B` `D` `F` `S` to jump.
+- **Keyboard:** `Q` add, `/` search, `J` `K` move, `X` finish, `W` choose a day, Ctrl/Shift-click to select,
+  `G` then `I` `T` `U` `B` `D` `F` `P` `S` to jump.
 - **Backups:** save everything to a JSON file and load it in another browser.
 - **Honest about storage:** a warning when the browser will not keep data, a different one when it has run out
   of room, and if saved data ever cannot be read, a copy is kept and offered as a download instead of being lost.
@@ -90,8 +101,7 @@ Listzero is built around those three moments.
 
 ### What it does not do
 
-No reminders or notifications. No team spaces, comments or chat (shared lists are for a few people). No streaks or
-points.
+No team spaces, comments or chat (shared lists are for a few people). No streaks or points.
 
 ## Accounts and sync (optional)
 
@@ -234,6 +244,16 @@ npm run api        # optional: accounts and sync on http://localhost:8787, in-me
 1. Connect a Neon Postgres database to the Vercel project (this sets `DATABASE_URL`).
 2. Add the variables in [.env.example](.env.example) under Project → Settings → Environment Variables.
 3. Redeploy. The build applies database migrations on production deploys.
+
+### Reminders when the app is closed (optional)
+
+Reminders always work while Listzero is open. For signed-in accounts the server can also send them to a closed app.
+Vercel's free plan can't run a job every minute, so a free outside clock calls the server instead.
+
+1. Make a key pair once: `npx web-push generate-vapid-keys`. Add `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
+2. Make a secret for the clock (`openssl rand -hex 32`) and add it as `CRON_SECRET`. Redeploy.
+3. At [cron-job.org](https://cron-job.org), add a job: `POST https://<your site>/api/reminders/run`, every minute,
+   with the header `Authorization: Bearer <CRON_SECRET>`. Each call answers `{"sent":…,"gone":…,"failed":…}`.
 
 ```bash
 npm run lint

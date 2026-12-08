@@ -14,9 +14,11 @@ export interface AccountConfig {
   emailVerification: boolean;
   /** Password reset by email is available. */
   email: boolean;
+  /** The server's public key for reminders sent to a closed app (Web Push), when it sends them. */
+  push: string | null;
 }
 
-const OFF: AccountConfig = { accounts: false, google: false, emailVerification: false, email: false };
+const OFF: AccountConfig = { accounts: false, google: false, emailVerification: false, email: false, push: null };
 const KEY = "listzero:accounts";
 
 function read(raw: unknown): AccountConfig | null {
@@ -28,6 +30,7 @@ function read(raw: unknown): AccountConfig | null {
     google: v.google === true,
     emailVerification: v.emailVerification === true,
     email: v.email === true,
+    push: typeof v.push === "string" && /^[A-Za-z0-9_-]{40,200}$/.test(v.push) ? v.push : null,
   };
 }
 

@@ -9,7 +9,10 @@
  *   POST /api/account/set-password   add a password to an account that signs in with Google
  *   POST /api/shared/*   shared lists: sync, create, update, invite, member, leave, delete, peek, join
  *   POST /api/admin/*    the admin panel: overview, people, person (admins only; 404 for anyone else)
+ *   POST /api/push/*     reminders for a closed app: subscribe, unsubscribe (signed-in only)
+ *   GET|POST /api/reminders/run   the outside clock sends due reminders (CRON_SECRET; 404 for anyone else)
  */
+import { createHash, timingSafeEqual } from "node:crypto";
 import { isAPIError } from "better-auth/api";
 import { isPasswordCompromised } from "better-auth/plugins";
 import { AdminError, checkRoles, mayAdmin, overview, people, personDetails, touch } from "./admin";
@@ -31,6 +34,7 @@ import {
   syncShared,
   updateList,
 } from "./shared";
+import { PushError, sendDueReminders, subscribe, unsubscribe, type PushSender } from "./push";
 import { readSyncRequest, sync, SyncError } from "./sync";
 
 export interface AppDeps {
@@ -40,6 +44,8 @@ export interface AppDeps {
   db?: Database;
   mailer?: Mailer;
   background?: (promise: Promise<unknown>) => void;
+  /** Sends reminders to closed apps; set when the server has its push keys. */
+  push?: PushSender;
 }
 
 /** What the browser needs to know before it shows any sign-in button. */
@@ -50,6 +56,8 @@ export interface PublicConfig {
   emailVerification: boolean;
   /** Password reset and "delete by email" need a way to send mail. */
   email: boolean;
+  /** The public key devices subscribe with, when reminders can reach a closed app. */
+  push: string | null;
 }
 
 const MAX_BODY = 2 * 1024 * 1024;
@@ -87,6 +95,16 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
     google: Boolean(auth && config?.google),
     emailVerification: Boolean(auth && config?.verificationRequired),
     email: Boolean(auth && config?.emailDelivery),
+    push: auth && config?.push && deps.push ? config.push.publicKey : null,
+  };
+
+  /** The clock's secret, compared in constant time (as hashes, so the lengths match too). */
+  const clockMayRun = (request: Request): boolean => {
+    const secret = config?.cronSecret;
+    const given = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+    if (!secret || !given) return false;
+    const digest = (s: string) => createHash("sha256").update(s).digest();
+    return timingSafeEqual(digest(given), digest(secret));
   };
 
   // Once per server start, everyone's role is brought in line with ADMIN_EMAILS (tried again on the
@@ -169,6 +187,25 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
           default:
             return hidden();
         }
+      }
+
+      if (pathname === "/api/reminders/run") {
+        // Only the outside clock, with the secret; to anyone else this address doesn't exist.
+        if ((request.method !== "GET" && request.method !== "POST") || !deps.push || !clockMayRun(request)) return hidden();
+        return json(await sendDueReminders(db, deps.push));
+      }
+
+      if (pathname === "/api/push/subscribe" || pathname === "/api/push/unsubscribe") {
+        if (request.method !== "POST") return error(405, "METHOD_NOT_ALLOWED", "Use POST");
+        if (!fromSite()) return error(403, "FORBIDDEN", "This request did not come from Listzero");
+        if (!deps.push) return error(404, "NOT_FOUND", "Reminders to a closed app are not set up here");
+        const session = await auth.api.getSession({ headers: request.headers });
+        if (!session) return error(401, "UNAUTHORIZED", "Sign in to get reminders when Listzero is closed");
+        await seen(session);
+        const body = await readJson(request);
+        if (pathname === "/api/push/subscribe") await subscribe(db, session.user.id, body);
+        else await unsubscribe(db, session.user.id, body);
+        return json({ status: true });
       }
 
       if (pathname === "/api/account/set-password") {
@@ -257,7 +294,7 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
 
       return error(404, "NOT_FOUND", "No such endpoint");
     } catch (caught) {
-      if (caught instanceof SyncError || caught instanceof SharedError || caught instanceof AdminError) {
+      if (caught instanceof SyncError || caught instanceof SharedError || caught instanceof AdminError || caught instanceof PushError) {
         return error(caught.status, caught.code, caught.message);
       }
       console.error("[api]", pathname, caught);
