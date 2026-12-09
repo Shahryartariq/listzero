@@ -1901,6 +1901,25 @@ dialog.sheet--small {
   font-weight: 700;
 }
 
+/* A task someone just asked to see ("Show" on a message): marked for a moment, then it fades. */
+[data-flash] {
+  outline: 3px solid var(--mark);
+  outline-offset: -3px;
+  animation: flash 1.6s ease-in forwards;
+}
+
+@keyframes flash {
+  to {
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-flash] {
+    animation: none;
+  }
+}
+
 .toast .icon-btn {
   color: inherit;
 }

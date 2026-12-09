@@ -17,6 +17,7 @@ import { ListSheet } from "./ListSheet";
 import { ScreenBoundary } from "./ScreenBoundary";
 import { useScrollHint } from "./scrollHint";
 import { SideTips } from "./SideTips";
+import { useShowOnArrival } from "../state/useShowTask";
 
 // The task sheet is the largest single component and is only needed once a task is opened.
 const TaskSheet = lazyView(() => import("./TaskSheet").then((m) => m.TaskSheet));
@@ -177,6 +178,7 @@ export function Shell() {
   const store = useStore();
   const navigate = useNavigate();
   const location = useLocation();
+  useShowOnArrival();
   const [newList, setNewList] = useState(false);
   const [appearance, setAppearance] = useState(false);
   const pendingG = useRef(0);

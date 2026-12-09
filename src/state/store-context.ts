@@ -5,9 +5,16 @@ import type { TaskPatch } from "../lib/store";
 import type { AppData, ListColor, Settings, Task } from "../lib/types";
 import type { Workspace } from "./workspace";
 
+/** A button on a message, like "Show". */
+export interface ToastAction {
+  label: string;
+  run(): void;
+}
+
 export interface Toast {
   id: string;
   message: string;
+  action?: ToastAction;
   /**
    * The data as it was before the action, when the action can be undone.
    * It is withdrawn as soon as anything else changes, so Undo can never roll back unrelated work.
@@ -44,7 +51,7 @@ export interface Store {
   toasts: Toast[];
   dismissToast(id: string): void;
   undoToast(id: string): void;
-  notify(message: string): void;
+  notify(message: string, action?: ToastAction): void;
   /** A message with an Undo that runs `onUndo` (for changes outside the person's own tasks). */
   notifyUndo(message: string, onUndo: () => void): void;
   addFromText(lines: string[], defaults?: AddDefaults, off?: ReadonlySet<TokenKind>): Task[];

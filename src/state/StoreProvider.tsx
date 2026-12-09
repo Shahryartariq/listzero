@@ -6,7 +6,7 @@ import { newId } from "../lib/id";
 import { parseTask, type TokenKind } from "../lib/parse";
 import { findList, reducer, type TaskPatch } from "../lib/store";
 import { LIST_COLORS, type AppData, type ListColor, type Settings, type Task } from "../lib/types";
-import { StoreContext, type AddDefaults, type Store, type Toast } from "./store-context";
+import { StoreContext, type AddDefaults, type Store, type Toast, type ToastAction } from "./store-context";
 import {
   ACTIVE_KEY,
   checkAccountCopy,
@@ -261,11 +261,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setToasts((list) => list.filter((t) => t.id !== id));
   }, []);
 
-  const notify = useCallback((message: string, undo?: AppData) => {
+  const notify = useCallback((message: string, undo?: AppData, action?: ToastAction) => {
     const id = newId();
     setToasts((list) => [
       ...list.slice(-2),
-      { id, message, undo: undo ?? null, validAt: version.current + 1, expiresAt: Date.now() + TOAST_MS },
+      { id, message, action, undo: undo ?? null, validAt: version.current + 1, expiresAt: Date.now() + TOAST_MS },
     ]);
   }, []);
 
@@ -323,7 +323,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       toasts,
       dismissToast,
       undoToast,
-      notify: (message: string) => notify(message),
+      notify: (message: string, action?: ToastAction) => notify(message, undefined, action),
       notifyUndo: (message: string, onUndo: () => void) =>
         setToasts((list) => [
           ...list.slice(-2),

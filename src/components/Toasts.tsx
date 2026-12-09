@@ -24,6 +24,18 @@ export function Toasts() {
         <div className="toast" key={toast.id}>
           <span>{toast.message}</span>
           <span className="toast__actions">
+            {toast.action && (
+              <button
+                type="button"
+                className="toast__undo"
+                onClick={() => {
+                  dismissToast(toast.id);
+                  toast.action?.run();
+                }}
+              >
+                {toast.action.label}
+              </button>
+            )}
             {(toast.undo || toast.onUndo) && (
               <button type="button" className="toast__undo" onClick={() => undoToast(toast.id)}>
                 Undo

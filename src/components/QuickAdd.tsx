@@ -6,6 +6,7 @@ import { findList } from "../lib/store";
 import type { Task, TaskList } from "../lib/types";
 import { useStore, type AddDefaults } from "../state/store-context";
 import { useMedia } from "../state/useMedia";
+import { useShowAction } from "../state/useShowTask";
 import { Icon } from "./Icon";
 
 interface QuickAddProps {
@@ -62,6 +63,7 @@ export function QuickAdd({ defaults, staysHere }: QuickAddProps) {
   const small = useMedia("(max-width: 30rem)");
   const location = useLocation();
   const wantsFocus = (location.state as { add?: number } | null)?.add;
+  const show = useShowAction();
 
   // The "add" shortcut and the phone's + button land here from other pages.
   useEffect(() => {
@@ -78,7 +80,7 @@ export function QuickAdd({ defaults, staysHere }: QuickAddProps) {
     if (created.length > 1) {
       store.notify(`Added ${created.length} tasks.`);
     } else if (hidden[0]) {
-      store.notify(`Added to ${whereItWent(hidden[0], store.today, store.data.lists)}.`);
+      store.notify(`Added to ${whereItWent(hidden[0], store.today, store.data.lists)}.`, show(hidden[0]));
     }
     setText("");
     setOff(new Set());

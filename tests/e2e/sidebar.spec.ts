@@ -39,7 +39,8 @@ test.describe("narrow sidebar", () => {
     await expect.poll(() => sideWidth(page)).toBeLessThan(80);
     // The same button, now saying what it will do, and still focused.
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeFocused();
-    expect(await saved(page)).toBe(true);
+    // Saved a moment later: quick changes are written together (StoreProvider).
+    await expect.poll(() => saved(page)).toBe(true);
 
     // Names are hidden from view but are still the links' names; counts stay too.
     const inbox = page.getByRole("link", { name: "Inbox 1 open" });
@@ -56,7 +57,7 @@ test.describe("narrow sidebar", () => {
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect.poll(() => sideWidth(page)).toBeGreaterThan(200);
     await expect(page.getByRole("link", { name: "Inbox 1 open" }).locator(".nav__label")).toBeVisible();
-    expect(await saved(page)).toBe(false);
+    await expect.poll(() => saved(page)).toBe(false);
   });
 
   test("is narrow from the very first paint after a reload", async ({ page }) => {
@@ -172,7 +173,8 @@ test.describe("on a phone", () => {
     // Names in the menu are shown in full, long ones wrapping.
     await expect(page.getByRole("main").getByText("Home and family errands for the long weekend")).toBeVisible();
     await page.locator("body").press("[");
-    expect(await saved(page)).toBe(true);
+    // Saved a moment later: quick changes are written together (StoreProvider).
+    await expect.poll(() => saved(page)).toBe(true);
     expect(await page.evaluate(() => document.querySelector(".app")!.getBoundingClientRect().width)).toBe(page.viewportSize()!.width);
   });
 });

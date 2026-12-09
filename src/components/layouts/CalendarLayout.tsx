@@ -5,6 +5,7 @@ import { useStore, type AddDefaults } from "../../state/store-context";
 import { useOpenTask } from "../../state/useOpenTask";
 import { Icon } from "../Icon";
 import { whereItWent } from "../QuickAdd";
+import { useShowAction } from "../../state/useShowTask";
 import { TaskRows } from "../TaskRow";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -28,6 +29,7 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
   const store = useStore();
   const [draft, setDraft] = useState("");
   const open = useOpenTask();
+  const show = useShowAction();
   const today = store.today;
   const [month, setMonth] = useState(() => `${today.slice(0, 7)}-01`);
   const [selected, setSelected] = useState(today);
@@ -68,7 +70,7 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
       setSelected(task.due);
       setMonth(`${task.due.slice(0, 7)}-01`);
     }
-    if (staysHere && !staysHere(task)) store.notify(`Added to ${whereItWent(task, today, store.data.lists)}.`);
+    if (staysHere && !staysHere(task)) store.notify(`Added to ${whereItWent(task, today, store.data.lists)}.`, show(task));
   };
 
   return (
