@@ -9,6 +9,7 @@ import { StoreProvider } from "./state/StoreProvider";
 import { Landing } from "./views/Landing";
 import { Inbox, ListView, Upcoming } from "./views/Lists";
 import { Menu, NotFound } from "./views/Menu";
+import { ShareTarget } from "./views/ShareTarget";
 import { Today } from "./views/Today";
 
 // The views most visits never open are loaded when asked for (and fetched ahead in idle time,
@@ -81,6 +82,7 @@ export function App() {
             <Route path="settings" element={<Settings />} />
             <Route path="about" element={<About />} />
             <Route path="menu" element={<Menu />} />
+            <Route path="share" element={<ShareTarget />} />
             <Route path="account" element={<Account />} />
             <Route path="admin" element={<Admin />} />
             <Route path="*" element={<NotFound />} />

@@ -83,11 +83,18 @@ export default defineConfig({
         display: "standalone",
         orientation: "any",
         shortcuts: [
+          { name: "Add a task", short_name: "Add", url: "/inbox?add" },
           { name: "Today", url: "/today" },
           { name: "Inbox", url: "/inbox" },
           { name: "Upcoming", url: "/upcoming" },
           { name: "Focus", short_name: "Focus", url: "/focus" },
         ],
+        // "Share to Listzero" from other apps, once installed: becomes a task in the Inbox (views/ShareTarget).
+        share_target: {
+          action: "/share",
+          method: "GET",
+          params: { title: "title", text: "text", url: "url" },
+        },
         background_color: "#f1f2ec",
         theme_color: "#f1f2ec",
         icons: [

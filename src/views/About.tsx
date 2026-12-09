@@ -75,6 +75,10 @@ export function About() {
       </table>
       <p>Paste several lines at once and each line becomes its own task.</p>
       <p>
+        Once Listzero is installed, press and hold its icon for <strong>Add a task</strong>, or use{" "}
+        <strong>Share</strong> in another app and pick Listzero: the page or text becomes a task in the Inbox.
+      </p>
+      <p>
         A task with no day and no list waits in the <strong>Inbox</strong>. Give it a day or a list and it moves
         there.
       </p>

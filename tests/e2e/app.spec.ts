@@ -944,3 +944,36 @@ test.describe("selecting several tasks", () => {
     await expect(page.locator("[data-task]")).toHaveCount(2);
   });
 });
+
+test.describe("adding from anywhere", () => {
+  test("Share to Listzero adds the shared page to the Inbox, once", async ({ page }) => {
+    await page.goto("/share?title=How%20to%20water%20ferns&text=Worth%20reading&url=https%3A%2F%2Fexample.com%2Fferns");
+    await expect(page).toHaveURL(/\/inbox$/);
+    await expect(page.locator(".toasts")).toContainText("Added to the Inbox.");
+    const added = row(page, "How to water ferns");
+    await expect(added.locator("[data-row]")).toBeFocused();
+    await added.locator("[data-row]").click();
+    await expect(page.getByRole("dialog").getByRole("textbox", { name: "Notes" })).toHaveValue(
+      "Worth reading\nhttps://example.com/ferns",
+    );
+    await page.keyboard.press("Escape");
+
+    // Back and reload do not add it again.
+    await page.reload();
+    await expect(page.locator("[data-task]")).toHaveCount(1);
+
+    // A date in a shared title stays part of the title.
+    await page.goto("/share?title=Plans%20for%20friday");
+    await expect(row(page, "Plans for friday")).toBeVisible();
+  });
+
+  test("the app icon's Add a task opens the Inbox ready to type, and the manifest offers both", async ({ page, request }) => {
+    await page.goto("/inbox?add");
+    await expect(page.getByRole("textbox", { name: "Add a task" })).toBeFocused();
+    await expect(page).toHaveURL(/\/inbox$/);
+
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect(manifest.shortcuts[0]).toMatchObject({ name: "Add a task", url: "/inbox?add" });
+    expect(manifest.share_target).toMatchObject({ action: "/share", method: "GET" });
+  });
+});
