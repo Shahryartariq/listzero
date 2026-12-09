@@ -186,7 +186,7 @@ export function DisplayMenu({ view, byList = false }: DisplayMenuProps) {
                     aria-pressed={display.filters.lists.includes("inbox")}
                     onClick={() => filters({ lists: toggle(display.filters.lists, "inbox") })}
                   >
-                    Inbox
+                    No list
                   </button>
                   {store.data.lists.map((l) => (
                     <button

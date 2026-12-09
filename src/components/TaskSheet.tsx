@@ -141,7 +141,7 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
       context={
         <>
           {list && <span className="dot" style={{ "--dot": `var(--c-${list.color})` } as React.CSSProperties} />}
-          {list ? list.name : "Inbox"}
+          {list ? list.name : task.due ? "No list" : "Inbox"}
         </>
       }
       onClose={onClose}
@@ -298,8 +298,10 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
             chip
             label="List"
             value={task.listId ?? ""}
+            empty=""
+            placeholder="List"
             options={[
-              { value: "", label: "Inbox" },
+              { value: "", label: "No list" },
               ...store.data.lists.map((l) => ({ value: l.id, label: l.name, dot: `var(--c-${l.color})` })),
             ]}
             onChange={(listId) => store.updateTask(task.id, { listId: listId || null })}

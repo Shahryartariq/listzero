@@ -11,7 +11,7 @@ import { QuickAdd } from "../components/QuickAdd";
 import { TaskRows } from "../components/TaskRow";
 import { addDays, describeDay, describeMinutes } from "../lib/dates";
 import { applyDisplay } from "../lib/display";
-import { inboxView, listView, totalEstimate, upcomingView } from "../lib/store";
+import { inInbox, inboxView, listView, totalEstimate, upcomingView } from "../lib/store";
 import type { Task } from "../lib/types";
 import { useStore, type Store } from "../state/store-context";
 import { useDisplay } from "../state/useDisplay";
@@ -43,7 +43,7 @@ export function Inbox() {
         </div>
         <DisplayMenu view="inbox" />
       </header>
-      <QuickAdd staysHere={(t) => t.listId === null} />
+      <QuickAdd staysHere={inInbox} />
       <FilterNote view="inbox" shown={tasks.length} total={all.length} />
       {display.layout === "list" ? (
         <TaskRows tasks={tasks} showList={false} onMove={(id, to) => store.moveTask("inbox", tasks, id, to)} />
@@ -51,19 +51,19 @@ export function Inbox() {
         <TaskLayout
           layout={display.layout}
           tasks={tasks}
-          done={applyDisplay(finishedToday(store, (t) => t.listId === null), { ...display, sort: "smart" })}
+          done={applyDisplay(finishedToday(store, inInbox), { ...display, sort: "smart" })}
           showDay
           showList={false}
           sort={display.sort}
           onSort={(sort) => set({ ...display, sort })}
-          staysHere={(t) => t.listId === null}
+          staysHere={inInbox}
           onMove={(id, to) => store.moveTask("inbox", tasks, id, to)}
         />
       )}
       {all.length === 0 && (
         <div className="empty">
           <h2 className="empty__title">The Inbox is empty.</h2>
-          <p>Tasks without a list land here.</p>
+          <p>New tasks without a day or a list wait here until you plan them.</p>
         </div>
       )}
     </div>

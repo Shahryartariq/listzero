@@ -172,11 +172,8 @@ describe("views", () => {
       return [v.todo, v.doing, v.done].map((col) => col.map((t) => t.title));
     };
     expect(titles("today")).toEqual([["urgent today", "due today"], ["carried"], ["done now", "done earlier today"]]);
-    expect(titles("inbox")).toEqual([
-      ["urgent today", "due today", "tomorrow", "inbox idea"],
-      ["carried"],
-      ["done earlier today"],
-    ]);
+    // The Inbox is what has no day and no list.
+    expect(titles("inbox")).toEqual([["inbox idea"], [], ["done earlier today"]]);
     expect(titles("work")).toEqual([[], ["work thing"], ["done now"]]);
     expect(titles("all")).toEqual([
       ["urgent today", "due today", "tomorrow", "inbox idea"],
@@ -210,8 +207,13 @@ describe("views", () => {
     expect(groups[1]?.tasks.map((t) => t.title)).toEqual(["c", "b"]);
   });
 
-  it("keeps the Inbox to open tasks with no list", () => {
-    const tasks = [task("in"), task("listed", { listId: "work" }), task("done", { completedAt: 1 })];
+  it("keeps the Inbox to open tasks with no day and no list", () => {
+    const tasks = [
+      task("in"),
+      task("listed", { listId: "work" }),
+      task("dated", { due: TODAY }),
+      task("done", { completedAt: 1 }),
+    ];
     expect(inboxView(data(tasks, [list("work", "Work")])).map((t) => t.title)).toEqual(["in"]);
   });
 

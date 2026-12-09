@@ -71,7 +71,7 @@ test("the details are one row of chips, and a day from the calendar shows on its
   await page.goto("/today?task=seed-1");
   const sheet = page.getByRole("dialog");
   const details = sheet.getByRole("group", { name: "Details" });
-  await expect(details.getByRole("combobox")).toHaveText(["Today", "Time", "Repeat", "Priority", "Length", "Inbox"]);
+  await expect(details.getByRole("combobox")).toHaveText(["Today", "Time", "Repeat", "Priority", "Length", "List"]);
   // The sheet opens without a ring on Close.
   await expect(sheet.getByRole("button", { name: "Close" })).not.toBeFocused();
 

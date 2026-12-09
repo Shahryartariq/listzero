@@ -406,7 +406,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       deleteList(id: string) {
         const before = snapshot();
         dispatch({ type: "deleteList", id });
-        notify("List deleted. Its tasks are in the Inbox.", before);
+        notify("List deleted. Its tasks are kept, without a list.", before);
       },
 
       updateSettings(patch: Partial<Settings>) {

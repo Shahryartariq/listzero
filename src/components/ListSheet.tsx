@@ -88,7 +88,7 @@ export function ListSheet({ list, taken, onSave, onDelete, onClose }: ListSheetP
         </div>
         {onDelete && (
           <p className="hint" style={{ marginTop: "0.75rem" }}>
-            Deleting a list keeps its tasks. They move to the Inbox.
+            Deleting a list keeps its tasks. They keep their day; ones without a day go to the Inbox.
           </p>
         )}
       </form>

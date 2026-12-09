@@ -461,8 +461,9 @@ test.describe("board", () => {
 
     await showFrom("Everything open");
     await expect(column(page, "To do").locator("[data-task]")).toHaveCount(4);
+    // The Inbox is what has no day and no list.
     await showFrom("Inbox");
-    await expect(column(page, "To do").locator("[data-task]")).toHaveText([/Today thing/, /Loose idea/]);
+    await expect(column(page, "To do").locator("[data-task]")).toHaveText([/Loose idea/]);
 
     await page.goto("/board?in=deleted-list");
     await expect(page.getByRole("combobox", { name: "Show tasks from" })).toHaveText("Today");

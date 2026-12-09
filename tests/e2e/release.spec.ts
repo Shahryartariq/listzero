@@ -209,8 +209,9 @@ test.describe("flows that were missing", () => {
   });
 
   test("a day typed in the task wins over the chosen day, and the calendar follows it", async ({ page }) => {
-    await seed(page, [{ title: "Existing" }]);
-    await page.goto("/inbox");
+    // On a list: the Inbox keeps no dated tasks, so its calendar would let a task added there go.
+    await seed(page, [{ title: "Existing", listId: "work" }], [{ id: "work", name: "Work" }]);
+    await page.goto("/list/work");
     const sheet = await openDisplay(page);
     await sheet.getByRole("radio", { name: "Calendar" }).click();
     await sheet.getByRole("button", { name: "Done", exact: true }).click();

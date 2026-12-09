@@ -130,7 +130,7 @@ export function applyChanges(data: AppData, changes: Change[], skip: ReadonlySet
     }
   }
 
-  // A task whose list is gone goes to the Inbox, the same as deleting a list does here.
+  // A task whose list is gone loses its list, the same as deleting a list does here.
   const nextTasks = [...tasks.values()].map((t) => (t.listId !== null && !lists.has(t.listId) ? { ...t, listId: null } : t));
 
   // Saved displays that point at a list that no longer exists are dropped with it.
