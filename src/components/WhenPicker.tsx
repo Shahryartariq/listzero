@@ -16,6 +16,8 @@ interface WhenPickerProps {
   label: string;
   /** A chip with the day written on it (task sheet), or just an icon (rows). */
   look: "chip" | "icon";
+  /** Shown instead of a day, for several tasks at once: "Day". */
+  prompt?: string;
   handle?: Ref<WhenHandle>;
 }
 
@@ -32,7 +34,7 @@ export function openCalendar(input: HTMLInputElement | null) {
  * The one way to choose a task's day: Today, Tomorrow, This weekend, Next week, No day, or a date
  * from the calendar. Each quick choice shows the date it stands for.
  */
-export function WhenPicker({ due, today, onChange, label, look, handle }: WhenPickerProps) {
+export function WhenPicker({ due, today, onChange, label, look, prompt, handle }: WhenPickerProps) {
   const calendar = useRef<HTMLInputElement>(null);
   const box = useRef<HTMLSpanElement>(null);
   const picker = useRef<PickerHandle>(null);
@@ -65,9 +67,9 @@ export function WhenPicker({ due, today, onChange, label, look, handle }: WhenPi
         handle={picker}
         label={label}
         icon="calendar"
-        value={due ?? "none"}
-        empty="none"
-        placeholder="No day"
+        value={prompt ? "" : (due ?? "none")}
+        empty={prompt ? "" : "none"}
+        placeholder={prompt ?? "No day"}
         options={options}
         onChange={(v) => {
           if (v === "pick") openCalendar(calendar.current);

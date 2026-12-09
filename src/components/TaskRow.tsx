@@ -4,7 +4,8 @@ import { REPEAT_LABEL, addDays, describeDay, describeMinutes, describeTime } fro
 import { nextStep } from "../lib/store";
 import { movedMessage } from "../lib/when";
 import { PRIORITY_LABEL, type Task, type TaskList } from "../lib/types";
-import { useStore } from "../state/store-context";
+import { useSelection, type PickHow } from "../state/selection";
+import { useStore, type Store } from "../state/store-context";
 import { useOpenTask } from "../state/useOpenTask";
 import { Icon } from "./Icon";
 import { useReorder, type GripProps } from "./useReorder";
@@ -27,6 +28,8 @@ interface RowEnv {
   setDue(ids: string[], due: string | null, message: string): void;
   /** Opens the day choices as a sheet (after a swipe to the left on a touch screen). */
   pickDay(id: string): void;
+  /** Adds a task to the selection or takes it out (Shift for everything between). */
+  select(id: string, how: PickHow): void;
 }
 
 interface TaskRowProps {
@@ -49,9 +52,16 @@ interface TaskRowProps {
   gripHelp?: string;
   dragStyle?: CSSProperties;
   dragging?: boolean;
+  /** Part of the selection (SelectionBar). */
+  selected?: boolean;
+  /** Some tasks are selected: a press on a task selects it instead of opening it. */
+  selecting?: boolean;
 }
 
 const LEAVE_MS = 320;
+
+/** How long a finger rests on a task before it is selected. */
+const HOLD_MS = 450;
 
 /** How far a swipe must go to count: a third of the row, at most 7.5rem. */
 const swipeLimit = (row: HTMLElement) => Math.min(row.offsetWidth / 3, 120);
@@ -111,6 +121,8 @@ const TaskRow = memo(function TaskRow({
   gripHelp,
   dragStyle,
   dragging = false,
+  selected = false,
+  selecting = false,
 }: TaskRowProps) {
   const done = task.completedAt !== null;
   const list = showList ? env.lists.find((l) => l.id === task.listId) : undefined;
@@ -157,6 +169,11 @@ const TaskRow = memo(function TaskRow({
     else if (dx <= -reach && !done) env.pickDay(task.id);
   };
   const reached = Math.abs(dx) >= limit;
+
+  // A finger resting on a task selects it (and starts selecting), as on most phones.
+  const hold = useRef(0);
+  const stopHold = () => window.clearTimeout(hold.current);
+  useEffect(() => stopHold, []);
   useEffect(() => {
     if (reached) navigator.vibrate?.(8);
   }, [reached]);
@@ -203,11 +220,20 @@ const TaskRow = memo(function TaskRow({
         swiped.current = false;
         if (e.pointerType !== "touch" || !canSwipe || (e.target as Element).closest(".row__grip")) return;
         swipe.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, sideways: false };
+        stopHold();
+        hold.current = window.setTimeout(() => {
+          swipe.current = null;
+          // The finger lifts on top of the task; that is not a tap on it.
+          swiped.current = true;
+          navigator.vibrate?.(10);
+          env.select(task.id, "toggle");
+        }, HOLD_MS);
       }}
       onPointerMove={(e) => {
         const s = swipe.current;
         if (!s || e.pointerId !== s.pointer) return;
         const mx = e.clientX - s.x;
+        if (Math.abs(mx) > 8 || Math.abs(e.clientY - s.y) > 8) stopHold();
         if (!s.sideways) {
           if (Math.abs(mx) < 12) return;
           // Up or down is scrolling; leave it to the browser.
@@ -222,8 +248,12 @@ const TaskRow = memo(function TaskRow({
         // A finished task can only be brought back (to the right).
         setDx(done ? Math.max(0, mx) : mx);
       }}
-      onPointerUp={(e) => swipe.current && endSwipe(e.currentTarget)}
+      onPointerUp={(e) => {
+        stopHold();
+        if (swipe.current) endSwipe(e.currentTarget);
+      }}
       onPointerCancel={() => {
+        stopHold();
         swipe.current = null;
         setDx(0);
       }}
@@ -237,10 +267,14 @@ const TaskRow = memo(function TaskRow({
       onPointerEnter={(e) => e.pointerType === "mouse" && setArmed(true)}
       onFocus={() => setArmed(true)}
       onContextMenu={(e) => {
-        // A long press on a touch screen is for other things.
-        if ((e.nativeEvent as PointerEvent).pointerType === "touch") return;
+        // A long press on a touch screen selects the task instead (above).
+        if ((e.nativeEvent as PointerEvent).pointerType === "touch") {
+          if (canSwipe) e.preventDefault();
+          return;
+        }
         if (openWhen()) e.preventDefault();
       }}
+      data-selected={selected || undefined}
     >
       <Zero
         checked={done || leaving}
@@ -253,7 +287,14 @@ const TaskRow = memo(function TaskRow({
         type="button"
         className="row__body"
         data-row={leaving ? undefined : true}
-        onClick={() => env.open(task.id)}
+        aria-pressed={selecting && !env.readOnly ? selected : undefined}
+        onClick={(e) => {
+          if (!env.readOnly && !leaving) {
+            if (e.shiftKey) return env.select(task.id, "range");
+            if (e.metaKey || e.ctrlKey || selecting) return env.select(task.id, "toggle");
+          }
+          env.open(task.id);
+        }}
         onKeyDown={onKeyDown}
       >
         <span className="row__title">{task.title}</span>
@@ -360,10 +401,14 @@ export function TaskRows({
   cards?: boolean;
   /** Lets tasks be dragged up and down; `to` is the new index in `tasks`. */
   onMove?(id: string, to: number): void;
-} & Omit<TaskRowProps, "task" | "env" | "who" | "leaving" | "onFinish" | "grip" | "gripHelp" | "dragStyle" | "dragging">) {
+} & Omit<
+  TaskRowProps,
+  "task" | "env" | "who" | "leaving" | "onFinish" | "grip" | "gripHelp" | "dragStyle" | "dragging" | "selected" | "selecting"
+>) {
   const store = useStore();
   const space = useSpace();
   const openTask = useOpenTask();
+  const selection = useSelection();
   const list = useRef<HTMLUListElement>(null);
   // The store object is new after every change; rows get the parts they use, kept steady.
   const latest = useRef({ store, openTask, tasks });
@@ -376,13 +421,16 @@ export function TaskRows({
   );
   const [dayFor, setDayFor] = useState<string | null>(null);
   const pickDay = useCallback((id: string) => setDayFor(id), []);
+  const currentStore = useCallback((): Store => latest.current.store, []);
+  const pick = selection.pick;
+  const select = useCallback((id: string, how: PickHow) => pick(id, how, currentStore), [pick, currentStore]);
   const today = store.today;
   const details = !store.data.settings.quiet;
   const readOnly = store.readOnly === true;
   const lists = store.data.lists;
   const env = useMemo<RowEnv>(
-    () => ({ today, details, readOnly, lists, toggle, open, setDue, pickDay }),
-    [today, details, readOnly, lists, toggle, open, setDue, pickDay],
+    () => ({ today, details, readOnly, lists, toggle, open, setDue, pickDay, select }),
+    [today, details, readOnly, lists, toggle, open, setDue, pickDay, select],
   );
   const dayTask = dayFor ? tasks.find((t) => t.id === dayFor) : undefined;
   const help = useId();
@@ -450,6 +498,8 @@ export function TaskRows({
               gripHelp={help}
               dragStyle={place.style}
               dragging={place.dragging}
+              selected={selection.ids.has(task.id)}
+              selecting={selection.ids.size > 0}
               {...rest}
             />
           );

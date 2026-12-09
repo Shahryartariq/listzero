@@ -391,6 +391,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         notify(message, before);
       },
 
+      batch(actions, message) {
+        if (actions.length === 0) return;
+        const before = snapshot();
+        for (const action of actions) dispatch(action);
+        notify(message, before);
+      },
+
       clearDone() {
         const before = snapshot();
         dispatch({ type: "clearDone" });

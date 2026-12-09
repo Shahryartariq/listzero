@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, choose, day, isPhone, row, seed, swipe } from "./helpers";
+import { addTask, choose, day, isPhone, longPress, row, seed, swipe } from "./helpers";
 
 test.describe("capture", () => {
   test("a first visit starts at zero, and a new task survives a reload", async ({ page }) => {
@@ -867,5 +867,80 @@ test.describe("swiping on a phone", () => {
     await expect(sheet).toHaveCount(0);
     await expect(page.locator(".toasts")).toContainText("Moved to Tomorrow.");
     await expect(row(page, "Call mum")).toBeHidden();
+  });
+});
+
+test.describe("selecting several tasks", () => {
+  const SEEDED = [
+    { title: "One", due: day() },
+    { title: "Two", due: day() },
+    { title: "Three", due: day() },
+    { title: "Four", due: day() },
+  ];
+
+  test("Ctrl- and Shift-click select, and the bar moves, finishes and deletes them together", async ({ page }) => {
+    test.skip(isPhone(page), "On a phone, a long press selects.");
+    await seed(page, SEEDED, [{ id: "work", name: "Work" }]);
+    await page.goto("/today");
+    const bar = page.getByRole("region", { name: "Selected tasks" });
+    const body = (title: string) => row(page, title).locator("[data-row]");
+
+    await body("One").click({ modifiers: ["ControlOrMeta"] });
+    await body("Three").click({ modifiers: ["Shift"] });
+    await expect(bar).toContainText("3 selected");
+    await expect(row(page, "Two")).toHaveAttribute("data-selected", "true");
+    // While selecting, a plain click adds a task instead of opening it.
+    await body("Four").click();
+    await expect(bar).toContainText("4 selected");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await body("Four").click();
+    await expect(bar).toContainText("3 selected");
+
+    await choose(page, "List for 3 tasks", "Work");
+    await expect(page.locator(".toasts")).toContainText("Moved 3 tasks to Work.");
+    await expect(bar).toHaveCount(0);
+    await expect(row(page, "One")).toContainText("Work");
+
+    // Escape lets go.
+    await body("One").click({ modifiers: ["ControlOrMeta"] });
+    await expect(bar).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(bar).toHaveCount(0);
+
+    await body("One").click({ modifiers: ["ControlOrMeta"] });
+    await bar.getByRole("button", { name: "Select all" }).click();
+    await expect(bar).toContainText("4 selected");
+    await bar.getByRole("button", { name: "Done" }).click();
+    await expect(page.locator(".toasts")).toContainText("4 tasks done.");
+    await expect(page.locator("[data-task]")).toHaveCount(0);
+    await page.locator(".toasts").getByRole("button", { name: "Undo" }).last().click();
+    await expect(page.locator("[data-task]")).toHaveCount(4);
+
+    await body("Two").click({ modifiers: ["ControlOrMeta"] });
+    await body("Four").click({ modifiers: ["ControlOrMeta"] });
+    await choose(page, "Day for 2 tasks", /^Tomorrow/);
+    await expect(page.locator(".toasts")).toContainText("Moved 2 tasks to Tomorrow.");
+    await expect(page.locator("[data-task]")).toHaveCount(2);
+
+    await body("One").click({ modifiers: ["ControlOrMeta"] });
+    await bar.getByRole("button", { name: "Delete" }).click();
+    await expect(page.locator(".toasts")).toContainText("1 task deleted.");
+    await expect(row(page, "One")).toBeHidden();
+  });
+
+  test("on a phone a long press selects, then a tap adds more", async ({ page }) => {
+    test.skip(!isPhone(page), "A long press is for touch screens.");
+    await seed(page, SEEDED);
+    await page.goto("/today");
+    const bar = page.getByRole("region", { name: "Selected tasks" });
+    await longPress(page, row(page, "Two"));
+    await expect(bar).toContainText("1 selected");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await row(page, "Three").locator("[data-row]").tap();
+    await expect(bar).toContainText("2 selected");
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+    await bar.getByRole("button", { name: "Done" }).click();
+    await expect(page.locator(".toasts")).toContainText("2 tasks done.");
+    await expect(page.locator("[data-task]")).toHaveCount(2);
   });
 });

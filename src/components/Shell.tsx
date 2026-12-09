@@ -18,6 +18,8 @@ import { ScreenBoundary } from "./ScreenBoundary";
 import { useScrollHint } from "./scrollHint";
 import { SideTips } from "./SideTips";
 import { useShowOnArrival } from "../state/useShowTask";
+import { SelectionProvider } from "../state/selection";
+import { SelectionBar } from "./SelectionBar";
 
 // The task sheet is the largest single component and is only needed once a task is opened.
 const TaskSheet = lazyView(() => import("./TaskSheet").then((m) => m.TaskSheet));
@@ -44,7 +46,15 @@ const GO: Record<string, string> = {
  * The views, the lists, and the rest. In the sidebar (`compact`) the rest is one row of icons under
  * the account; the phone's menu page shows them as full rows.
  */
-export function NavItems({ onNewList, onAppearance, compact = false }: { onNewList(): void; onAppearance(): void; compact?: boolean }) {
+export function NavItems({
+  onNewList,
+  onAppearance,
+  compact = false,
+}: {
+  onNewList(): void;
+  onAppearance(): void;
+  compact?: boolean;
+}) {
   const store = useStore();
   const accounts = useAccountConfig()?.accounts === true;
   const today = todayView(store.data, store.today);
@@ -90,7 +100,14 @@ export function NavItems({ onNewList, onAppearance, compact = false }: { onNewLi
       <div className="side__lists">
         <div className="side__heading">
           <span id="lists-heading">Lists</span>
-          <button type="button" className="icon-btn" onClick={onNewList} aria-label="New list" data-tip="New list" data-tip-always>
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onNewList}
+            aria-label="New list"
+            data-tip="New list"
+            data-tip-always
+          >
             <Icon name="plus" size={18} />
           </button>
         </div>
@@ -270,123 +287,128 @@ export function Shell() {
   }, [location.pathname, toSection]);
 
   return (
-    <div className="app">
-      <a className="skip" href="#main">
-        Skip to tasks
-      </a>
-      <aside className="side" ref={side}>
-        <div className="side__top">
-          <Link to="/today" className="brand" aria-label="Listzero, go to Today" data-tip="Go to Today">
-            <span className="brand__zero" aria-hidden="true" />
-            <span className="brand__name">Listzero</span>
-          </Link>
-          <button
-            type="button"
-            className="icon-btn side__toggle"
-            onClick={() => toggleSide.current()}
-            aria-label={narrow ? "Expand sidebar" : "Collapse sidebar"}
-            aria-keyshortcuts="["
-            data-tip={narrow ? "Expand sidebar" : "Collapse sidebar"}
-            data-tip-keys="["
-            data-tip-always
-          >
-            <Icon name="sidebar" size={20} />
-          </button>
-        </div>
-        <NavItems onNewList={() => setNewList(true)} onAppearance={() => setAppearance(true)} compact />
-      </aside>
-      <SideTips side={side} narrow={narrow} />
+    <SelectionProvider>
+      <div className="app">
+        <a className="skip" href="#main">
+          Skip to tasks
+        </a>
+        <aside className="side" ref={side}>
+          <div className="side__top">
+            <Link to="/today" className="brand" aria-label="Listzero, go to Today" data-tip="Go to Today">
+              <span className="brand__zero" aria-hidden="true" />
+              <span className="brand__name">Listzero</span>
+            </Link>
+            <button
+              type="button"
+              className="icon-btn side__toggle"
+              onClick={() => toggleSide.current()}
+              aria-label={narrow ? "Expand sidebar" : "Collapse sidebar"}
+              aria-keyshortcuts="["
+              data-tip={narrow ? "Expand sidebar" : "Collapse sidebar"}
+              data-tip-keys="["
+              data-tip-always
+            >
+              <Icon name="sidebar" size={20} />
+            </button>
+          </div>
+          <NavItems onNewList={() => setNewList(true)} onAppearance={() => setAppearance(true)} compact />
+        </aside>
+        <SideTips side={side} narrow={narrow} />
 
-      <main className="main" id="main" tabIndex={-1}>
-        {store.saving === "blocked" && (
-          <div className="note" role="alert" style={{ marginTop: 0, marginBottom: "1.5rem" }}>
-            <p>
-              This browser is not saving data for this site, so your tasks will be gone when you close the tab. Turn
-              off private mode, or save a backup from <Link to="/settings">Settings</Link> before you leave.
-            </p>
-          </div>
-        )}
-        {store.saving === "full" && (
-          <div className="note" role="alert" style={{ marginTop: 0, marginBottom: "1.5rem" }}>
-            <p>
-              This browser has run out of room for this site, so your latest changes are not being saved. Save a
-              backup from <Link to="/settings">Settings</Link> now, then clear finished tasks in{" "}
-              <Link to="/done">Done</Link> to make room.
-            </p>
-          </div>
-        )}
-        {store.damaged !== null && (
-          <div className="note" role="alert" style={{ marginTop: 0, marginBottom: "1.5rem" }}>
-            <p>
-              The tasks saved in this browser could not be read, so Listzero started empty. A copy of what was there
-              has been kept. Download it before you clear anything; it can often be repaired.
-            </p>
-            <div className="note__actions">
-              <button
-                type="button"
-                className="btn btn--small"
-                onClick={() => downloadText(`listzero-unreadable-${store.today}.txt`, store.damaged ?? "", "text/plain")}
-              >
-                Download the copy
-              </button>
-              <button type="button" className="btn btn--quiet btn--small" onClick={store.forgetDamaged}>
-                Delete the copy
-              </button>
+        <main className="main" id="main" tabIndex={-1}>
+          {store.saving === "blocked" && (
+            <div className="note" role="alert" style={{ marginTop: 0, marginBottom: "1.5rem" }}>
+              <p>
+                This browser is not saving data for this site, so your tasks will be gone when you close the tab. Turn
+                off private mode, or save a backup from <Link to="/settings">Settings</Link> before you leave.
+              </p>
             </div>
-          </div>
-        )}
-        <SharedScope>
-          <ScreenBoundary key={location.pathname}>
-            <Suspense fallback={null}>
-              <Outlet context={{ openNewList: () => setNewList(true), openAppearance: () => setAppearance(true) }} />
-            </Suspense>
-          </ScreenBoundary>
-          {new URLSearchParams(location.search).has("task") && location.pathname.startsWith("/shared/") && (
-            <Suspense fallback={null}>
-              <TaskSheet />
-            </Suspense>
           )}
-        </SharedScope>
-      </main>
+          {store.saving === "full" && (
+            <div className="note" role="alert" style={{ marginTop: 0, marginBottom: "1.5rem" }}>
+              <p>
+                This browser has run out of room for this site, so your latest changes are not being saved. Save a
+                backup from <Link to="/settings">Settings</Link> now, then clear finished tasks in{" "}
+                <Link to="/done">Done</Link> to make room.
+              </p>
+            </div>
+          )}
+          {store.damaged !== null && (
+            <div className="note" role="alert" style={{ marginTop: 0, marginBottom: "1.5rem" }}>
+              <p>
+                The tasks saved in this browser could not be read, so Listzero started empty. A copy of what was there
+                has been kept. Download it before you clear anything; it can often be repaired.
+              </p>
+              <div className="note__actions">
+                <button
+                  type="button"
+                  className="btn btn--small"
+                  onClick={() =>
+                    downloadText(`listzero-unreadable-${store.today}.txt`, store.damaged ?? "", "text/plain")
+                  }
+                >
+                  Download the copy
+                </button>
+                <button type="button" className="btn btn--quiet btn--small" onClick={store.forgetDamaged}>
+                  Delete the copy
+                </button>
+              </div>
+            </div>
+          )}
+          <SharedScope>
+            <ScreenBoundary key={location.pathname}>
+              <Suspense fallback={null}>
+                <Outlet context={{ openNewList: () => setNewList(true), openAppearance: () => setAppearance(true) }} />
+              </Suspense>
+            </ScreenBoundary>
+            {new URLSearchParams(location.search).has("task") && location.pathname.startsWith("/shared/") && (
+              <Suspense fallback={null}>
+                <TaskSheet />
+              </Suspense>
+            )}
+          </SharedScope>
+        </main>
 
-      <nav className="tabs" aria-label="Main">
-        <NavLink to="/inbox" className="tabs__link">
-          <Icon name="inbox" size={22} />
-          Inbox
-        </NavLink>
-        <NavLink to="/today" className="tabs__link">
-          <Icon name="today" size={22} />
-          Today
-        </NavLink>
-        <button type="button" className="tabs__add" onClick={focusAdd} aria-label="Add a task">
-          <Icon name="plus" size={24} />
-        </button>
-        <NavLink to="/upcoming" className="tabs__link">
-          <Icon name="upcoming" size={22} />
-          Upcoming
-        </NavLink>
-        <NavLink to="/menu" className="tabs__link">
-          <Icon name="menu" size={22} />
-          Menu
-        </NavLink>
-      </nav>
+        <nav className="tabs" aria-label="Main">
+          <NavLink to="/inbox" className="tabs__link">
+            <Icon name="inbox" size={22} />
+            Inbox
+          </NavLink>
+          <NavLink to="/today" className="tabs__link">
+            <Icon name="today" size={22} />
+            Today
+          </NavLink>
+          <button type="button" className="tabs__add" onClick={focusAdd} aria-label="Add a task">
+            <Icon name="plus" size={24} />
+          </button>
+          <NavLink to="/upcoming" className="tabs__link">
+            <Icon name="upcoming" size={22} />
+            Upcoming
+          </NavLink>
+          <NavLink to="/menu" className="tabs__link">
+            <Icon name="menu" size={22} />
+            Menu
+          </NavLink>
+        </nav>
 
-      {new URLSearchParams(location.search).has("task") && !location.pathname.startsWith("/shared/") && (
-        <Suspense fallback={null}>
-          <TaskSheet />
-        </Suspense>
-      )}
-      {newList && (
-        <ListSheet
-          taken={store.data.lists.map((l) => l.name)}
-          onClose={() => setNewList(false)}
-          onSave={(name, color) => {
-            const id = store.addList(name, color);
-            navigate(`/list/${id}`);
-          }}
-        />
-      )}
-      {appearance && <AppearanceSheet onClose={() => setAppearance(false)} />}
-    </div>
+        {new URLSearchParams(location.search).has("task") && !location.pathname.startsWith("/shared/") && (
+          <Suspense fallback={null}>
+            <TaskSheet />
+          </Suspense>
+        )}
+        {newList && (
+          <ListSheet
+            taken={store.data.lists.map((l) => l.name)}
+            onClose={() => setNewList(false)}
+            onSave={(name, color) => {
+              const id = store.addList(name, color);
+              navigate(`/list/${id}`);
+            }}
+          />
+        )}
+        {appearance && <AppearanceSheet onClose={() => setAppearance(false)} />}
+        <SelectionBar />
+      </div>
+    </SelectionProvider>
   );
 }
