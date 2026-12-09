@@ -29,7 +29,7 @@ describe("a copy of Listzero with accounts not set up", () => {
 
   it("says so and offers nothing else", async () => {
     const config = await off(new Request("https://x.test/api/config"));
-    expect(await config.json()).toEqual({ accounts: false, google: false, emailVerification: false, email: false });
+    expect(await config.json()).toEqual({ accounts: false, google: false, emailVerification: false, email: false, push: null });
     for (const path of ["/api/auth/get-session", "/api/sync", "/api/anything"]) {
       const response = await off(new Request(`https://x.test${path}`, { method: "POST" }));
       expect(response.status, path).toBe(503);
@@ -94,7 +94,7 @@ describe("accounts", () => {
   it("sign up, confirm the email, then sign in with the email or the username", async () => {
     const t = await testApp();
     const b = browser(t.app);
-    expect((await b.get("/api/config")).data).toEqual({ accounts: true, google: false, emailVerification: true, email: true });
+    expect((await b.get("/api/config")).data).toEqual({ accounts: true, google: false, emailVerification: true, email: true, push: null });
 
     const signUp = await b.post("/api/auth/sign-up/email", { email: "sam@a.test", username: "Sam_One", name: "Sam", password: PASSWORD, callbackURL: "/verify-email" });
     expect(signUp.status).toBe(200);

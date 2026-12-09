@@ -97,6 +97,8 @@ export interface Settings {
   analytics: boolean;
   /** On wide screens, show the sidebar as a narrow strip of icons. */
   sidebarCollapsed: boolean;
+  /** Minutes before a task's time to remind (0: at the time); null for no reminders. This device only. */
+  remindBefore: number | null;
 }
 
 export interface AppData {
@@ -116,6 +118,7 @@ export const DEFAULT_SETTINGS: Settings = {
   calm: false,
   analytics: true,
   sidebarCollapsed: false,
+  remindBefore: null,
 };
 
 export function emptyData(): AppData {

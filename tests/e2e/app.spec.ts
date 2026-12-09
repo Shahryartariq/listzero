@@ -1035,3 +1035,36 @@ test.describe("plan my day", () => {
     await expect(page.getByRole("heading", { name: "Nothing to sort." })).toBeVisible();
   });
 });
+
+test.describe("reminders", () => {
+  test("a task's time brings a reminder while Listzero is open, once, and Open shows the task", async ({ page, context }) => {
+    await context.grantPermissions(["notifications"]);
+    // A minute ago, on this machine's clock (the browser uses the same one).
+    const then = new Date(Date.now() - 60_000);
+    const two = (n: number) => String(n).padStart(2, "0");
+    await seed(page, [
+      {
+        title: "Call the dentist",
+        due: `${then.getFullYear()}-${two(then.getMonth() + 1)}-${two(then.getDate())}`,
+        time: `${two(then.getHours())}:${two(then.getMinutes())}`,
+      },
+    ]);
+    await page.goto("/settings");
+    await expect(page.getByText("Tasks with a time can remind you.")).toBeVisible();
+    await choose(page, "Remind me", "At the task’s time");
+    // What the line says depends on the browser (notifications allowed, blocked or missing); it is on either way.
+    await expect(page.getByText("Tasks with a time can remind you.")).toHaveCount(0);
+    await expect(page.getByText(/reminders (show|reach)/i)).toBeVisible();
+
+    const toasts = page.locator(".toasts");
+    await expect(toasts).toContainText(/Call the dentist\. At \d{1,2}(:\d{2})? (am|pm)\./);
+    await toasts.getByRole("button", { name: "Open" }).click();
+    await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
+
+    // Shown once: not again after a reload.
+    await page.reload();
+    await expect(page.getByRole("dialog", { name: "Task" })).toBeVisible();
+    await page.waitForTimeout(800);
+    await expect(toasts).not.toContainText("Call the dentist.");
+  });
+});

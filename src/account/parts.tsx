@@ -13,6 +13,7 @@ import { pendingCount, SyncFailure, syncOnce, type SyncIO, type SyncReply } from
 import { registerSyncRunner, requestSync, setSyncStatus, useSyncStatus, type SyncStatus } from "../sync/status";
 import { loadSyncState } from "../sync/engine";
 import { authClient } from "./client";
+import { stopPush } from "./push";
 
 async function post(body: unknown): Promise<SyncReply> {
   let response: Response;
@@ -65,6 +66,7 @@ const setOfferWaiting = (userId: string | null) => {
  * whether to bring them into the account.
  */
 export { SharedRunner } from "../shared/runner";
+export { PushRunner } from "./push";
 
 export function SyncRunner() {
   const store = useStore();
@@ -399,6 +401,8 @@ export function SignOutSheet({ onClose }: { onClose(): void }) {
     setProblem("");
     // Signing out needs the server: until it has ended the session, this browser is still signed in.
     let failed = "";
+    // Reminders for this account stop reaching this device (while the server still knows who asks).
+    await stopPush();
     try {
       const { error } = await authClient.signOut();
       // 401: the session had already ended, which is what signing out is for.

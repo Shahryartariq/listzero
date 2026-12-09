@@ -37,6 +37,7 @@ const SyncRunner = lazyView(() => import("./account/parts").then((m) => m.SyncRu
 // In the same chunk as SyncRunner: loaded together, so going offline right after a page load can't
 // leave one of them unable to load.
 const SharedRunner = lazyView(() => import("./account/parts").then((m) => m.SharedRunner));
+const PushRunner = lazyView(() => import("./account/parts").then((m) => m.PushRunner));
 const SharedListView = lazyView(() => import("./views/Shared").then((m) => m.SharedListView));
 const Join = lazyView(() => import("./views/Join").then((m) => m.Join));
 const Admin = lazyView(() => import("./views/account/Admin").then((m) => m.Admin));
@@ -48,6 +49,7 @@ function AccountRuntime() {
     <Suspense fallback={null}>
       <SyncRunner />
       <SharedRunner />
+      <PushRunner />
     </Suspense>
   );
 }

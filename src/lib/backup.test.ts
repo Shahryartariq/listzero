@@ -58,7 +58,15 @@ describe("readData", () => {
       calm: true,
       analytics: true,
       sidebarCollapsed: false,
+      remindBefore: null,
     });
+    // Reminders keep one of the offered choices, or stay off.
+    const remindWith = (remindBefore: unknown) =>
+      readData({ version: 1, tasks: [], settings: { remindBefore } })?.settings.remindBefore;
+    expect(remindWith(15)).toBe(15);
+    expect(remindWith(0)).toBe(0);
+    expect(remindWith(7)).toBeNull();
+    expect(remindWith("15")).toBeNull();
     // The narrow sidebar is on only when it was turned on.
     const sidebarWith = (sidebarCollapsed: unknown) =>
       readData({ version: 1, tasks: [], settings: { sidebarCollapsed } })?.settings.sidebarCollapsed;

@@ -9,6 +9,8 @@
  *   GET /api/__test/outbox?to=…   the emails "sent" so far (only exists here, never in production)
  *   POST /api/__test/google-only?email=…   removes an account's password, as if it had only ever
  *                                 signed in with Google (only exists here, never in production)
+ *
+ * With VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and CRON_SECRET set, reminders go to real browsers too.
  */
 import { createServer, type IncomingMessage } from "node:http";
 import { and, eq } from "drizzle-orm";
@@ -20,6 +22,7 @@ import type { Database } from "./auth";
 import { outboxMailer, type Mail } from "./email";
 import { readConfig } from "./env";
 import * as schema from "./schema";
+import { webPushSender } from "./webpush";
 
 const port = Number(process.env.PORT ?? 8787);
 const site = process.env.SITE_URL ?? "http://localhost:5173";
@@ -48,6 +51,7 @@ const app = createApp({
   missing,
   db: db as unknown as Database,
   mailer: outboxMailer(outbox, process.env.QUIET !== "1"),
+  push: config.push ? webPushSender(config.push) : undefined,
 });
 
 async function toRequest(req: IncomingMessage): Promise<Request> {

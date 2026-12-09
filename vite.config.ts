@@ -112,6 +112,8 @@ export default defineConfig({
         // The admin panel is for one person: everyone else's phone doesn't keep its code.
         globIgnores: ["**/og.png", "**/*-latin-ext-*.woff2", "**/theme.js", "**/google*.html", "**/Admin-*.js"],
         navigateFallback: "/index.html",
+        // Reminders: push and notification clicks (public/sw-push.js).
+        importScripts: ["/sw-push.js"],
         // Real files (robots.txt, sitemap.xml, llms.txt, .well-known/…) are not app screens.
         // Nor is the API: signing in with Google comes back through /api/auth/callback as a page load.
         navigateFallbackDenylist: [/^\/[^/]+\.[a-z0-9]+$/i, /^\/\.well-known\//, /^\/api\//],

@@ -10,6 +10,7 @@ import type { Database } from "./auth";
 import { noMailer, smtpMailer } from "./email";
 import { readConfig, verifiedTls } from "./env";
 import * as schema from "./schema";
+import { webPushSender } from "./webpush";
 
 const { config, missing } = readConfig(process.env);
 
@@ -30,6 +31,7 @@ const app = createApp({
   db,
   mailer: config?.smtp ? smtpMailer(config.smtp, config.emailFrom) : noMailer,
   background: waitUntil,
+  push: config?.push ? webPushSender(config.push) : undefined,
 });
 
 export default {
