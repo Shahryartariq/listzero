@@ -7,7 +7,7 @@ import { addDays, describeMinutes, fromDay } from "../lib/dates";
 import { activeFilters, applyDisplay } from "../lib/display";
 import { exampleData } from "../lib/examples";
 import { useAccountConfig } from "../account/config";
-import { doneCounts, todayView, totalEstimate } from "../lib/store";
+import { doneCounts, inboxView, todayView, totalEstimate } from "../lib/store";
 import { useStore } from "../state/store-context";
 import { useDisplay } from "../state/useDisplay";
 import { usePageTitle } from "../state/usePageTitle";
@@ -32,6 +32,8 @@ export function Today() {
   const overflow = filtering ? [] : view.due.slice(limit);
   const tomorrow = addDays(today, 1);
   const firstVisit = data.tasks.length === 0;
+  // Plan my day goes through what is left from earlier days and what waits in the Inbox.
+  const toSort = view.carried.length + inboxView(data).length;
   // A first visit (and a search engine) keeps the site's own title; after that the tab says how much is left.
   usePageTitle(firstVisit ? null : left > 0 ? `${left} to zero` : "Today");
 
@@ -56,6 +58,12 @@ export function Today() {
           <h1 className="title">Today</h1>
           <p className="subtitle">{longDay.format(fromDay(today))}</p>
           <p style={{ marginTop: "0.15rem", fontWeight: 600 }}>{summary}</p>
+          {toSort > 0 && (
+            <Link to="/plan" className="btn btn--quiet btn--small zero-head__plan">
+              Plan my day
+              <span className="zero-head__sort">{toSort} to sort</span>
+            </Link>
+          )}
         </div>
         <DisplayMenu view="today" byList />
       </header>

@@ -93,6 +93,10 @@ export function About() {
           full day is in <Link to="/settings">Settings</Link>.
         </li>
         <li>
+          <strong>Plan my day</strong>, on Today, goes through what is left from earlier days and what waits in the
+          Inbox, one task at a time: today, tomorrow, next week, already done, deleted, or not now.
+        </li>
+        <li>
           On a phone, swipe a task to the right to finish it, or to the left to choose another day.
         </li>
         <li>
@@ -217,10 +221,10 @@ export function About() {
             </td>
           </tr>
           <tr>
-            <th scope="row">Go to Inbox, Today, Upcoming, Board, Done, Focus, Settings</th>
+            <th scope="row">Go to Inbox, Today, Upcoming, Board, Done, Focus, Plan my day, Settings</th>
             <td>
               <kbd>G</kbd> then <kbd>I</kbd> <kbd>T</kbd> <kbd>U</kbd> <kbd>B</kbd> <kbd>D</kbd> <kbd>F</kbd>{" "}
-              <kbd>S</kbd>
+              <kbd>P</kbd> <kbd>S</kbd>
             </td>
           </tr>
           <tr>

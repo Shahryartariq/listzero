@@ -977,3 +977,61 @@ test.describe("adding from anywhere", () => {
     expect(manifest.share_target).toMatchObject({ action: "/share", method: "GET" });
   });
 });
+
+test.describe("plan my day", () => {
+  test("goes through leftovers and the Inbox one at a time, then says what Today holds", async ({ page }) => {
+    await seed(page, [
+      { title: "Old report", due: day(-2) },
+      { title: "Inbox idea" },
+      { title: "Someday thing" },
+      { title: "Done already", due: day(-1) },
+      { title: "Due today", due: day() },
+    ]);
+    await page.goto("/today");
+    await page.getByRole("link", { name: /Plan my day/ }).click();
+    await expect(page).toHaveURL(/\/plan$/);
+    const card = page.locator(".plan__card");
+    await expect(page.getByText("1 of 4")).toBeVisible();
+    // Oldest leftover first.
+    await expect(card).toContainText("Old report");
+    await expect(card).toContainText("From");
+
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+    await expect(card).toContainText("Done already");
+    // Back returns to the last one, and it can be chosen again.
+    await page.getByRole("button", { name: "Back" }).click();
+    await expect(card).toContainText("Old report");
+    await page.getByRole("button", { name: "Today", exact: true }).click();
+
+    await page.getByRole("button", { name: "Already done" }).click();
+    await expect(page.locator(".toasts")).toContainText("Done.");
+    await expect(card).toContainText("Inbox idea");
+    await expect(card).toContainText("In the Inbox");
+    await page.getByRole("button", { name: /^Tomorrow/ }).click();
+    await expect(card).toContainText("Someday thing");
+    await page.getByRole("button", { name: "Not now" }).click();
+
+    await expect(page.getByRole("heading", { name: "Today has 2 tasks." })).toBeVisible();
+    await page.getByRole("link", { name: "Go to Today", exact: true }).click();
+    await expect(row(page, "Old report")).toBeVisible();
+    await expect(row(page, "Due today")).toBeVisible();
+    await page.goto("/upcoming");
+    await expect(row(page, "Inbox idea")).toBeVisible();
+    await page.goto("/inbox");
+    await expect(row(page, "Someday thing")).toBeVisible();
+  });
+
+  test("keys choose on a computer, and an empty plan says so", async ({ page }) => {
+    test.skip(isPhone(page), "Keys are for a keyboard.");
+    await seed(page, [{ title: "Key one" }, { title: "Key two" }]);
+    await page.goto("/plan");
+    await expect(page.locator(".plan__card")).toContainText("Key one");
+    await page.keyboard.press("t");
+    await expect(page.locator(".plan__card")).toContainText("Key two");
+    await page.keyboard.press("m");
+    await expect(page.getByRole("heading", { name: "Today has 1 task." })).toBeVisible();
+
+    await page.goto("/plan");
+    await expect(page.getByRole("heading", { name: "Nothing to sort." })).toBeVisible();
+  });
+});

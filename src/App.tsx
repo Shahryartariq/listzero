@@ -19,6 +19,7 @@ const Board = lazyView(() => import("./views/Board").then((m) => m.Board));
 const About = lazyView(() => import("./views/About").then((m) => m.About));
 const Done = lazyView(() => import("./views/Done").then((m) => m.Done));
 const Focus = lazyView(() => import("./views/Focus").then((m) => m.Focus));
+const Plan = lazyView(() => import("./views/Plan").then((m) => m.Plan));
 const Search = lazyView(() => import("./views/Search").then((m) => m.Search));
 const Settings = lazyView(() => import("./views/Settings").then((m) => m.Settings));
 
@@ -78,6 +79,7 @@ export function App() {
             <Route path="join/:token" element={<Join />} />
             <Route path="done" element={<Done />} />
             <Route path="focus" element={<Focus />} />
+            <Route path="plan" element={<Plan />} />
             <Route path="search" element={<Search />} />
             <Route path="settings" element={<Settings />} />
             <Route path="about" element={<About />} />
