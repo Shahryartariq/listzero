@@ -32,6 +32,7 @@ const PATHS = {
   repeat: "M6 9V8a2 2 0 0 1 2-2h9l-2.2-2.2M18 15v1a2 2 0 0 1-2 2H7l2.2 2.2",
   calendar: "M5 6.5h14V19H5zM5 10.5h14M9 4v4M15 4v4",
   later: "M5 12h13M13 7l5 5-5 5",
+  undo: "M9 6.5 5 10.5l4 4M5.5 10.5H14a4.5 4.5 0 0 1 0 9h-3",
   steps: "M5 7h2M10 7h9M5 12h2M10 12h9M5 17h2M10 17h9",
   trash: "M5 7h14M10 7V5h4v2M7 7l.8 12h8.4L17 7M10.5 10.5v5M13.5 10.5v5",
   more: "M6 12h.01M12 12h.01M18 12h.01",
