@@ -1,11 +1,13 @@
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type Ref,
 } from "react";
 import { Icon, type IconName } from "./Icon";
 
@@ -14,6 +16,13 @@ export interface PickerOption<T extends string> {
   label: string;
   /** A colour dot before the label (a CSS colour). */
   dot?: string;
+  /** Quiet text after the label, like the date a choice stands for. */
+  hint?: string;
+}
+
+/** Lets other controls open a picker: a right-click on a row, or a key. */
+export interface PickerHandle {
+  open(): void;
 }
 
 interface PickerProps<T extends string> {
@@ -32,6 +41,9 @@ interface PickerProps<T extends string> {
   chip?: boolean;
   /** Shown, quietly, instead of the option's label while the value is `empty`. */
   placeholder?: string;
+  /** Only the icon shows; the label and value are read out (a row's day button). */
+  bare?: boolean;
+  handle?: Ref<PickerHandle>;
   id?: string;
 }
 
@@ -52,6 +64,8 @@ export function Picker<T extends string>({
   wide,
   chip,
   placeholder,
+  bare,
+  handle,
   id,
 }: PickerProps<T>) {
   const auto = useId();
@@ -75,6 +89,13 @@ export function Picker<T extends string>({
   };
 
   const close = () => setOpen(false);
+
+  useImperativeHandle(handle, () => ({
+    open() {
+      button.current?.focus({ preventScroll: true });
+      show();
+    },
+  }));
 
   const pick = (index: number) => {
     const option = options[index];
@@ -199,7 +220,9 @@ export function Picker<T extends string>({
         id={id}
         type="button"
         role="combobox"
-        className={["picker", wide && "picker--wide", chip && "picker--chip"].filter(Boolean).join(" ")}
+        className={["picker", wide && "picker--wide", chip && "picker--chip", bare && "picker--bare"]
+          .filter(Boolean)
+          .join(" ")}
         data-empty={placeholder !== undefined && value === empty ? true : undefined}
         aria-label={label}
         aria-haspopup="listbox"
@@ -213,13 +236,15 @@ export function Picker<T extends string>({
         onBlur={close}
       >
         {icon && <Icon name={icon} size={18} />}
-        {current?.dot && <span className="dot" style={{ "--dot": current.dot } as CSSProperties} />}
-        <span className="picker__value">
+        {current?.dot && !bare && <span className="dot" style={{ "--dot": current.dot } as CSSProperties} />}
+        <span className={bare ? "sr-only" : "picker__value"}>
           {placeholder !== undefined && value === empty ? placeholder : current?.label}
         </span>
-        <span className="picker__chev">
-          <Icon name="chevronDown" size={16} />
-        </span>
+        {!bare && (
+          <span className="picker__chev">
+            <Icon name="chevronDown" size={16} />
+          </span>
+        )}
       </button>
       <ul
         ref={list}
@@ -246,6 +271,7 @@ export function Picker<T extends string>({
             >
               {o.dot && <span className="dot" style={{ "--dot": o.dot } as CSSProperties} />}
               <span className="picker__label">{o.label}</span>
+              {o.hint && <span className="picker__hint">{o.hint}</span>}
               {o.value === value && (
                 <span className="picker__check">
                   <Icon name="check" size={16} />

@@ -79,7 +79,7 @@ test("the details are one row of chips, and a day from the calendar shows on its
   await dayChip.click();
   await expect(page.getByRole("option", { name: "Pick a date…" })).toBeVisible();
   await page.keyboard.press("Escape");
-  await sheet.locator(".props__calendar").fill(day(20));
+  await sheet.locator(".when__calendar").fill(day(20));
   await expect(dayChip).not.toHaveText("Today");
   const picked = await dayChip.innerText();
   await dayChip.click();

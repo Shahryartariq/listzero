@@ -188,6 +188,12 @@ export function About() {
             </td>
           </tr>
           <tr>
+            <th scope="row">Choose a day for the selected task</th>
+            <td>
+              <kbd>W</kbd>, or right-click it
+            </td>
+          </tr>
+          <tr>
             <th scope="row">Open the selected task</th>
             <td>
               <kbd>Enter</kbd>

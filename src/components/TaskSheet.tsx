@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { doneByLabel, nameOf, onItLabel, useSpace } from "../shared/space";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { REPEAT_LABEL, addDays, describeDay, describeMinutes, describeTime, nextWeekday } from "../lib/dates";
+import { REPEAT_LABEL, describeDay, describeMinutes, describeTime } from "../lib/dates";
 import { newId } from "../lib/id";
 import { PRIORITY_LABEL, type Priority, type Repeat, type Task } from "../lib/types";
 import { useStore } from "../state/store-context";
 import { useCloseTask } from "../state/useOpenTask";
 import { Icon } from "./Icon";
+import { WhenPicker } from "./WhenPicker";
 import { Picker, type PickerOption } from "./Picker";
 import { Sheet } from "./Sheet";
 import { Zero } from "./TaskRow";
@@ -37,15 +38,6 @@ function timeOptions(current: string | null): PickerOption<string>[] {
   if (current && !times.includes(current)) times.push(current);
   times.sort();
   return [{ value: "", label: "No time" }, ...times.map((t) => ({ value: t, label: describeTime(t) }))];
-}
-
-/** Opens the browser's calendar from a hidden date input that sits under the Day chip. */
-function openCalendar(input: HTMLInputElement | null) {
-  try {
-    input?.showPicker();
-  } catch {
-    input?.focus();
-  }
 }
 
 /** Renders the open task, if the URL names one. Lives once, in the shell. */
@@ -98,8 +90,6 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
   }, [title]);
   const list = store.data.lists.find((l) => l.id === task.listId);
   const today = store.today;
-  const tomorrow = addDays(today, 1);
-  const nextWeek = nextWeekday(today, 1);
 
   const saveTitle = (value: string) => {
     setTitle(value);
@@ -122,18 +112,6 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
   };
 
   const setDue = (due: string | null) => store.updateTask(task.id, { due });
-  const calendar = useRef<HTMLInputElement>(null);
-  const dayValue = task.due ?? "none";
-  const dayOptions: PickerOption<string>[] = [
-    { value: today, label: "Today" },
-    { value: tomorrow, label: "Tomorrow" },
-    ...(nextWeek !== tomorrow ? [{ value: nextWeek, label: "Next week" }] : []),
-    ...(task.due && ![today, tomorrow, nextWeek].includes(task.due)
-      ? [{ value: task.due, label: describeDay(task.due, today) }]
-      : []),
-    { value: "none", label: "No day" },
-    { value: "pick", label: "Pick a date…" },
-  ];
 
   return (
     <Sheet
@@ -223,32 +201,7 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
         )}
 
         <div className="props" role="group" aria-label="Details">
-          <span className="props__day">
-            <Picker
-              chip
-              label="Day"
-              icon="calendar"
-              value={dayValue}
-              empty="none"
-              placeholder="No day"
-              options={dayOptions}
-              onChange={(v) => {
-                if (v === "pick") openCalendar(calendar.current);
-                else setDue(v === "none" ? null : v);
-              }}
-            />
-            {!readOnly && (
-              <input
-                ref={calendar}
-                type="date"
-                className="props__calendar"
-                tabIndex={-1}
-                aria-hidden="true"
-                value={task.due ?? ""}
-                onChange={(e) => setDue(e.target.value || null)}
-              />
-            )}
-          </span>
+          <WhenPicker look="chip" label="Day" due={task.due} today={today} onChange={setDue} />
           {task.due && (
             <Picker
               chip

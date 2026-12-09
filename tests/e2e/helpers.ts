@@ -81,7 +81,8 @@ export async function openDisplay(page: Page) {
 }
 
 /** Picks an option in one of the app's pickers: a combobox that opens a list of options. */
-export async function choose(page: Page, name: string, option: string) {
+/** Picks an option from a Picker. Day choices are named with their date ("Tomorrow Fri 4 Dec"): pass a RegExp. */
+export async function choose(page: Page, name: string, option: string | RegExp) {
   await page.getByRole("combobox", { name, exact: true }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
+  await page.getByRole("option", { name: option, exact: typeof option === "string" ? true : undefined }).click();
 }
