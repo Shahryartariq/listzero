@@ -42,6 +42,34 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Only the addresses in `ADMIN_EMAILS` are admins, checked at every sign-in and server start; roles can't be
   changed from the app. With Google sign-in on, the admin signs in with Google only.
 
+### Easier to use
+
+- **Plan my day:** goes through leftover and Inbox tasks one at a time (today, tomorrow, next week, done, delete
+  or not now), then shows what Today holds and how long it should take.
+- **One day menu everywhere:** Today, Tomorrow, This weekend, Next week, No day or a date, each with its date. On
+  a computer, a row opens it from its calendar button, the `W` key or a right-click.
+- **Phone gestures:** swipe a task right to finish it, left to choose its day.
+- **Select several tasks** (Ctrl- or Shift-click, or a long press on a phone), then give them a day or a list,
+  finish them or delete them together, with one Undo.
+- **Reminders** at a task's time or a few minutes before: in the app while it is open, and as notifications on a
+  closed app for signed-in accounts.
+- **Add from anywhere:** the installed app's icon has "Add a task", and other apps can Share to Listzero.
+- A task added to another page says where it went, with a **Show** button.
+- The Inbox holds only what isn't planned yet: tasks with no day and no list.
+- Change the email address on an account. The old address approves the change, then the new one confirms it.
+
+### Fixes
+
+- Monthly repeats keep their day: Jan 31 → Feb 28 → Mar 31, not Mar 28.
+- Faster with a long history: ticking and typing take about half the time with 1,500 tasks, and Search and Done
+  show 100 tasks at a time with "Show more".
+- Opening the app syncs once instead of twice.
+- Join links say what is wrong: sign in, already signed in, offline (with Try again), or a link that no longer
+  works.
+- Share invites are limited to 20 an hour per person and aren't sent twice to someone still invited; changing the
+  email and deleting the account are limited to 3 tries in 5 minutes.
+- The first visit downloads less: the About page and the Share dialog load when they are opened.
+
 ## 1.0.0 (2026-11-16)
 
 The first release.

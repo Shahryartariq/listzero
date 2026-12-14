@@ -21,25 +21,33 @@ Listzero is built around those three moments.
 | "I can't start" | Break a task into steps and the row shows only the next one. Focus puts a single task on the screen with a "just 2 minutes" timer. The board's Doing column keeps what is in progress small and visible. |
 | "I got nothing done" | Done keeps what you finished, counted by day. |
 
-![The board: To do, Doing and Done today, with coloured task cards](docs/board-light.png)
+![Plan my day: one leftover task at a time, with Today, Tomorrow and Next week buttons and their dates](docs/plan-day.png)
 
-![The Display sheet: five layouts, sort order, filters and Reset](docs/display-light.png)
+![The day menu on a task: Today, Tomorrow, Next week, No day and Pick a date, each with its date](docs/day-menu.png)
+
+![Three tasks selected, with a bar to give them a day or a list, finish them or delete them](docs/select.png)
+
+![The board: To do, Doing and Done today](docs/board-light.png)
+
+![The Display sheet: five layouts, sort order and filters](docs/display-light.png)
 
 <p>
   <img src="docs/calendar-light.png" width="49%" alt="Calendar layout: a month with tasks on their days" />
   <img src="docs/table-dark.png" width="49%" alt="Table layout in the Sky palette, dark mode: sortable columns" />
 </p>
 
+![Sharing a list: people with access, their roles, and who else can open it](docs/share-dialog.png)
+
 ![The six colour palettes: Chalk, Sage, Sky, Sand, Lilac and Rose, in light and dark](docs/palettes.png)
 
 <p>
-  <img src="docs/phone-zero-light.png" width="270" alt="Phone, Sand palette: Today at zero" />
-  <img src="docs/phone-dark.png" width="270" alt="Phone, Lilac palette in dark mode: Today with five tasks" />
+  <img src="docs/phone-swipe.png" width="270" alt="Phone, Sand palette: a task swiped right to finish it" />
+  <img src="docs/phone-dark.png" width="270" alt="Phone, Lilac palette in dark mode: Today with the tab bar" />
 </p>
 
 ![Focus view in the Sky palette, dark mode: one task, its next step, and a short timer](docs/focus-dark.png)
 
-![The task sheet in the Sage palette: steps, day, repeat, priority, length, list and notes](docs/task-light.png)
+![The task sheet in the Sage palette: steps, day, time, priority, length, list and notes](docs/task-light.png)
 
 ## Features
 
