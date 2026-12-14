@@ -1,6 +1,5 @@
 import { useImperativeHandle, useRef, type Ref } from "react";
-import { describeDay } from "../lib/dates";
-import { quickDays, shortDay } from "../lib/when";
+import { otherDay, quickDays } from "../lib/when";
 import { Picker, type PickerHandle, type PickerOption } from "./Picker";
 
 /** Opens a row's day picker from elsewhere. False when the button is not on screen (narrow or touch). */
@@ -51,13 +50,11 @@ export function WhenPicker({ due, today, onChange, label, look, prompt, handle }
   const options: PickerOption<string>[] = [
     ...quick.map((c) => ({ value: c.day, label: c.label, hint: c.hint })),
     ...(due && !quick.some((c) => c.day === due)
-      ? [{ value: due, label: describeDay(due, today), hint: due < today ? undefined : shortDay(due) }]
+      ? [{ value: due, ...otherDay(due, today) }]
       : []),
     { value: "none", label: "No day" },
     { value: "pick", label: "Pick a date…" },
   ];
-  // A weekday name or "Yesterday" needs no date beside it when it is the same text.
-  for (const o of options) if (o.hint === o.label) delete o.hint;
 
   return (
     <span className="when" ref={box}>

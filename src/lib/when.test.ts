@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { movedMessage, quickDays } from "./when";
+import { movedMessage, otherDay, quickDays } from "./when";
 
 const labels = (today: string) => quickDays(today).map((c) => `${c.label} ${c.day}`);
 
@@ -22,6 +22,21 @@ describe("quickDays", () => {
   });
   it("offers no weekend on a Saturday", () => {
     expect(labels("2026-12-05")).toEqual(["Today 2026-12-05", "Tomorrow 2026-12-06", "Next week 2026-12-07"]);
+  });
+});
+
+describe("otherDay", () => {
+  it("puts the date beside a weekday name", () => {
+    // Wednesday 2 December 2026: Monday 7th is a quick choice, Tuesday 8th is not.
+    expect(otherDay("2026-12-08", "2026-12-02")).toEqual({ label: "Tuesday", hint: "Tue 8 Dec" });
+  });
+  it("adds no second date to a label that is already a date", () => {
+    expect(otherDay("2026-12-20", "2026-12-02")).toEqual({ label: "Sun 20 Dec" });
+    // Across the new year the label carries the year; it still gets no second date.
+    expect(otherDay("2027-01-03", "2026-12-14")).toEqual({ label: "3 Jan 2027" });
+  });
+  it("adds no date to a past day", () => {
+    expect(otherDay("2026-12-01", "2026-12-02")).toEqual({ label: "Yesterday" });
   });
 });
 
