@@ -30,6 +30,16 @@ export function quickDays(today: string): WhenChoice[] {
     .map((c) => ({ ...c, hint: shortDay(c.day) }));
 }
 
+/**
+ * The choice for a day that is not one of the quick ones. A weekday name gets the date beside it
+ * ("Thursday", "Thu 17 Dec"); a label that already is a date ("Sun 3 Jan", "3 Jan 2027") or a past
+ * day gets none.
+ */
+export function otherDay(day: string, today: string): { label: string; hint?: string } {
+  const label = describeDay(day, today);
+  return day < today || /\d/.test(label) ? { label } : { label, hint: shortDay(day) };
+}
+
 /** What a task's day reads as in a message: "Moved to Tomorrow.", "Moved to Sat 6 Dec." */
 export function movedMessage(due: string | null, today: string): string {
   return due ? `Moved to ${describeDay(due, today)}.` : "Day removed.";
