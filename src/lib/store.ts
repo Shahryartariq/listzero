@@ -2,7 +2,7 @@
 
 import { addDays, nextOccurrence } from "./dates";
 import type { Display } from "./display";
-import { type AppData, type ListColor, type Settings, type Task, type TaskList } from "./types";
+import { MAX_LISTS, MAX_TASKS, type AppData, type ListColor, type Settings, type Task, type TaskList } from "./types";
 
 /** A task moved to another day repeats on that day of the month from now on. */
 function withoutRepeatDay(task: Task): Task {
@@ -34,8 +34,12 @@ export function reducer(state: AppData, action: Action): AppData {
     case "replace":
       return action.data;
 
-    case "addTasks":
-      return { ...state, tasks: [...state.tasks, ...action.tasks] };
+    case "addTasks": {
+      // Never past the limit: a saved copy over it would lose tasks the next time it is read.
+      const room = Math.max(0, MAX_TASKS - state.tasks.length);
+      if (room === 0 || action.tasks.length === 0) return state;
+      return { ...state, tasks: [...state.tasks, ...action.tasks.slice(0, room)] };
+    }
 
     case "updateTask":
       return {
@@ -77,7 +81,9 @@ export function reducer(state: AppData, action: Action): AppData {
           ...(monthly ? { repeatDay } : {}),
         };
         delete finished.repeatDay;
-        return { ...state, tasks: [...state.tasks.map((t) => (t.id === task.id ? moved : t)), finished] };
+        const tasks = state.tasks.map((t) => (t.id === task.id ? moved : t));
+        // With no room left, the task still moves on; only the finished copy in Done is skipped.
+        return { ...state, tasks: tasks.length < MAX_TASKS ? [...tasks, finished] : tasks };
       }
       return {
         ...state,
@@ -116,6 +122,7 @@ export function reducer(state: AppData, action: Action): AppData {
       return { ...state, tasks: state.tasks.filter((t) => t.completedAt === null) };
 
     case "addList":
+      if (state.lists.length >= MAX_LISTS) return state;
       return { ...state, lists: [...state.lists, action.list] };
 
     case "updateList":

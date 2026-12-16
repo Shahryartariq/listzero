@@ -405,7 +405,7 @@ export function Shell() {
             onClose={() => setNewList(false)}
             onSave={(name, color) => {
               const id = store.addList(name, color);
-              navigate(`/list/${id}`);
+              if (id) navigate(`/list/${id}`);
             }}
           />
         )}

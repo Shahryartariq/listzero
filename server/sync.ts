@@ -11,6 +11,7 @@
  */
 import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
 import { MAX_LISTS, MAX_TASKS, readList, readTask } from "../src/lib/backup";
+import { REPLY_CHARS, upTo } from "../src/lib/batch";
 import type { Task, TaskList } from "../src/lib/types";
 import type { Database } from "./auth";
 import { syncItem, syncState } from "./schema";
@@ -146,8 +147,9 @@ export async function sync(db: Database, userId: string, request: SyncRequest): 
       .orderBy(asc(syncItem.rev))
       .limit(PAGE + 1);
 
-    const more = found.length > PAGE;
-    const page = more ? found.slice(0, PAGE) : found;
+    // At most PAGE items and REPLY_CHARS of them, so a reply always fits in a response.
+    const page = upTo(found, PAGE, REPLY_CHARS, (row) => JSON.stringify(row.data ?? null).length + 80);
+    const more = found.length > page.length;
     const changes: Change[] = [];
     for (const row of page) {
       const kind = row.kind === "list" ? "list" : "task";
