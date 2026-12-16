@@ -89,6 +89,37 @@ test.describe("finishing", () => {
     await expect(page.locator(".zero-head__count")).toHaveText("1");
   });
 
+  test("Undo stays while the pointer is on it or focus is in it, then closes on its own", async ({ page }) => {
+    await page.clock.install();
+    await seed(page, [{ title: "Send invoice", due: day() }, { title: "Pay rent", due: day() }]);
+    await page.goto("/today");
+    const undo = page.getByRole("button", { name: "Undo" });
+
+    await page.getByRole("checkbox", { name: "Mark “Send invoice” as done" }).click();
+    await expect(undo).toBeVisible();
+    if (!isPhone(page)) {
+      await undo.hover();
+      await page.clock.fastForward(20_000);
+      await expect(undo).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.clock.fastForward(10_000);
+      await expect(undo).toBeHidden();
+
+      await page.getByRole("checkbox", { name: "Mark “Pay rent” as done" }).click();
+      await expect(undo).toBeVisible();
+      await page.mouse.move(0, 0);
+    } else {
+      await page.clock.fastForward(10_000);
+      await expect(undo).toBeHidden();
+      await page.getByRole("checkbox", { name: "Mark “Pay rent” as done" }).click();
+    }
+    await undo.focus();
+    await page.clock.fastForward(20_000);
+    await expect(undo).toBeVisible();
+    await undo.press("Enter");
+    await expect(row(page, "Pay rent")).toBeVisible();
+  });
+
   test("Undo is withdrawn once something else changes, so it cannot roll back later work", async ({ page }) => {
     await seed(page, [{ title: "First", due: day() }]);
     await page.goto("/today");
