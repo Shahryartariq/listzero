@@ -71,6 +71,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
+- For developers: the local API, the server tests and the migration step find the migrations on Windows and in
+  folders with spaces in their names.
 
 ## 1.0.0 (2026-11-16)
 

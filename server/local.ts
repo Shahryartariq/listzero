@@ -13,6 +13,7 @@
  * With VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and CRON_SECRET set, reminders go to real browsers too.
  */
 import { createServer, type IncomingMessage } from "node:http";
+import { fileURLToPath } from "node:url";
 import { and, eq } from "drizzle-orm";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -43,7 +44,7 @@ if (!config) throw new Error(`Cannot start the local API: ${missing.join("; ")}`
 
 const client = new PGlite(process.env.PGLITE_DIR);
 const db = drizzle(client, { schema });
-await migrate(db, { migrationsFolder: new URL("../drizzle", import.meta.url).pathname });
+await migrate(db, { migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
 
 const outbox: Mail[] = [];
 const app = createApp({
