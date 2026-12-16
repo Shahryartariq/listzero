@@ -121,6 +121,10 @@ export const DEFAULT_SETTINGS: Settings = {
   remindBefore: null,
 };
 
+/** The most tasks (finished ones included) and lists one person keeps, here and in an account. */
+export const MAX_TASKS = 5000;
+export const MAX_LISTS = 100;
+
 export function emptyData(): AppData {
   return { version: 1, tasks: [], lists: [], settings: { ...DEFAULT_SETTINGS, display: {} } };
 }
