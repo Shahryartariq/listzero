@@ -3,6 +3,7 @@
  * until both sides agree. Everything it touches comes in through `io`, so the same code is driven
  * by the app in the browser and by the tests against a real server.
  */
+import { SEND_CHARS, upTo } from "../lib/batch";
 import type { AppData } from "../lib/types";
 import {
   applyChanges,
@@ -16,7 +17,7 @@ import {
   type SyncState,
 } from "./engine";
 
-/** The most changes one request carries. The server allows 2,000. */
+/** The most changes one request carries (the server allows 2,000), and no more than SEND_CHARS of them. */
 const BATCH = 1000;
 const MAX_ROUNDS = 60;
 
@@ -104,7 +105,7 @@ export async function syncOnce(io: SyncIO, adopt?: "merge" | "replace"): Promise
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const base = io.read();
       const waiting = asking ? [] : localChanges(base, current.known);
-      const sending = waiting.slice(0, BATCH);
+      const sending = upTo(waiting, BATCH, SEND_CHARS);
       const reply = await io.post({ cursor: current.cursor, changes: sending });
 
       // Anything edited here while the request was away stays as it is and goes out next round.

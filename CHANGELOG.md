@@ -75,6 +75,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   a repeating task still moves on without its copy in Done; and a copy over the limit drops its oldest finished
   tasks, never open or new ones. Before, the newest tasks over the limit vanished on the next visit, and from the
   account too.
+- Sync no longer gets stuck on tasks with long notes or many steps: changes go up and come down in batches sized
+  to fit, for your own tasks and shared lists, and sharing a long list sends its tasks the same way.
 
 ## 1.0.0 (2026-11-16)
 
