@@ -172,10 +172,12 @@ device you sign in on, and you can share lists with other people.
   email. The whole API is one function from `Request` to `Response` (`server/app.ts`), so tests drive it directly
   against an in-memory Postgres (PGlite). When the database, secret or address is missing, `/api/config` says so
   and the app shows no sign-in at all.
-- **Sync is per item, last change wins.** Every saved task or list gets a number from a per-account counter; a
+- **Sync merges tasks field by field.** Every saved task or list gets a number from a per-account counter; a
   device sends what changed since it last synced and receives everything numbered after its cursor
-  (`server/sync.ts`, `src/sync/`). The server checks each item with the same validator as backup files and caps
-  the size of an account.
+  (`server/sync.ts`, `src/sync/`). For a task it names the fields it changed (it keeps one short fingerprint per
+  field), and only those are written, so a title edited offline doesn't undo a tick made on another device. A
+  task deleted elsewhere stays deleted; a list is one piece, last change wins. The server checks each item with
+  the same validator as backup files and caps the size of an account.
 - **Shared lists are their own space.** Each shared list has its own counter, members with roles, waiting invites
   and a link token (128 random bits; New link replaces it). The server checks membership and role on every read and
   write, merges changes field by field, and works out who started or finished a task itself, so a device can't say

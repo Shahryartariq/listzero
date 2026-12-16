@@ -85,6 +85,9 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   folders with spaces in their names.
 - Messages with Undo stay open while the pointer is on them or keyboard focus is in them, and close a moment after
   it leaves, so Undo can't disappear while you reach for it.
+- Sync merges a task field by field, like shared lists: a change made offline on one device no longer undoes a
+  newer change to another field on another device (renaming a task on a phone kept the laptop's tick, instead
+  of bringing the task back). A task deleted on one device stays deleted.
 
 ## 1.0.0 (2026-11-16)
 

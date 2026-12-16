@@ -16,7 +16,19 @@ export interface Change {
   id: string;
   /** The item, or null when it was deleted. */
   data: Task | TaskList | null;
+  /**
+   * A task's fields this device changed since the server last sent it. Only these are written over
+   * what the server has, so an edit made offline never undoes another device's newer change to
+   * another field. Absent: the whole task (new here, or known from before fields were tracked).
+   */
+  fields?: string[];
 }
+
+/** The fields of a task that sync merges one by one, in the order their fingerprints are kept. */
+export const TASK_FIELDS = [
+  "title", "notes", "listId", "due", "time", "priority", "estimate", "steps", "repeat", "repeatDay", "color", "doing",
+  "createdAt", "completedAt", "order",
+] as const;
 
 /** id → fingerprint, for tasks and for lists. */
 export interface Fingerprints {
@@ -47,8 +59,32 @@ function stable(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-/** A short fingerprint of an item (cyrb53). Two different items sharing one is not a practical worry. */
+/** Seven characters per field: "0000abc". */
+const WIDTH = 7;
+
+/** One field's fingerprint: 32 bits of cyrb53, fixed width. */
+function fieldPrint(value: unknown): string {
+  const text = stable(value ?? null);
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  return (h1 >>> 0).toString(36).padStart(WIDTH, "0");
+}
+
+const isTask = (item: Task | TaskList): item is Task => "title" in item;
+
+/**
+ * A short fingerprint of an item. A task's is one per field, side by side, so the fields that changed
+ * can be told apart; a list's is one for the whole list (cyrb53). Two different items sharing one is
+ * not a practical worry.
+ */
 export function fingerprint(item: Task | TaskList): string {
+  if (isTask(item)) return TASK_FIELDS.map((f) => fieldPrint(item[f])).join("");
   const text = stable(item);
   let h1 = 0xdeadbeef;
   let h2 = 0x41c6ce57;
@@ -82,7 +118,11 @@ export function localChanges(data: AppData, known: Fingerprints): Change[] {
     if (known.list[list.id] !== current.list[list.id]) changes.push({ kind: "list", id: list.id, data: list });
   }
   for (const task of data.tasks) {
-    if (known.task[task.id] !== current.task[task.id]) changes.push({ kind: "task", id: task.id, data: task });
+    const before = known.task[task.id];
+    const now = current.task[task.id];
+    if (before === now || now === undefined) continue;
+    const fields = changedFields(before, now);
+    changes.push({ kind: "task", id: task.id, data: task, ...(fields ? { fields } : {}) });
   }
   for (const id of Object.keys(known.list)) {
     if (!(id in current.list)) changes.push({ kind: "list", id, data: null });
@@ -91,6 +131,16 @@ export function localChanges(data: AppData, known: Fingerprints): Change[] {
     if (!(id in current.task)) changes.push({ kind: "task", id, data: null });
   }
   return changes;
+}
+
+/**
+ * Which of a task's fields differ between two fingerprints, or undefined when that can't be told
+ * (the task is new here, or was known before fields were tracked): then the whole task is sent.
+ */
+export function changedFields(before: string | undefined, now: string): string[] | undefined {
+  const size = TASK_FIELDS.length * WIDTH;
+  if (before === undefined || before.length !== size || now.length !== size) return undefined;
+  return TASK_FIELDS.filter((_, i) => before.slice(i * WIDTH, (i + 1) * WIDTH) !== now.slice(i * WIDTH, (i + 1) * WIDTH));
 }
 
 /** The keys of items that differ between two versions of the data (edited, added or removed in between). */

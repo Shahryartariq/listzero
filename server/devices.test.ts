@@ -225,6 +225,36 @@ describe("devices of one person", () => {
     await t.close();
   });
 
+  it("an edit made offline never undoes another device's newer change to another field", async () => {
+    const t = await testApp();
+    const sam = await person(t, "sam@a.test", "sam");
+    const laptop = device(t, sam.user, sam.session);
+    const phone = device(t, sam.user, await sam.another());
+    laptop.add(task("a"), task("b"));
+    await laptop.sync();
+    await phone.sync();
+
+    // Offline, the phone renames a and adds a note to b.
+    phone.setOnline(false);
+    phone.edit((d) => ({
+      ...d,
+      tasks: d.tasks.map((x) => (x.id === "a" ? { ...x, title: "Renamed on the phone" } : x.id === "b" ? { ...x, notes: "From the phone" } : x)),
+    }));
+    // Meanwhile the laptop finishes a and deletes b.
+    laptop.edit((d) => ({ ...d, tasks: d.tasks.filter((x) => x.id !== "b").map((x) => (x.id === "a" ? { ...x, completedAt: 77 } : x)) }));
+    await laptop.sync();
+
+    // The phone syncs last: a keeps both changes, and b stays deleted.
+    phone.setOnline(true);
+    expect(await phone.sync()).toMatchObject({ ok: true });
+    await laptop.sync();
+    for (const d of [laptop, phone]) {
+      expect(d.data.tasks.map((x) => [x.id, x.title, x.completedAt])).toEqual([["a", "Renamed on the phone", 77]]);
+    }
+    expect(pendingCount(phone.io)).toBe(0);
+    await t.close();
+  });
+
   it("a big first sync goes through in batches", async () => {
     const t = await testApp();
     const sam = await person(t, "sam@a.test", "sam");
