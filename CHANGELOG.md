@@ -71,6 +71,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
+- Someone made view-only in a shared list while their edits waited to sync now sees the list as it is, instead
+  of keeping edits that could never be sent and syncing again and again.
 
 ## 1.0.0 (2026-11-16)
 
