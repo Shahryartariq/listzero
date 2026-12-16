@@ -71,6 +71,12 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
+- Tasks are never lost at the limit of 5,000 tasks or 100 lists. Adding past it says so and keeps what was typed;
+  a repeating task still moves on without its copy in Done; and a copy over the limit drops its oldest finished
+  tasks, never open or new ones. Before, the newest tasks over the limit vanished on the next visit, and from the
+  account too.
+- Sync no longer gets stuck on tasks with long notes or many steps: changes go up and come down in batches sized
+  to fit, for your own tasks and shared lists, and sharing a long list sends its tasks the same way.
 - Someone made view-only in a shared list while their edits waited to sync now sees the list as it is, instead
   of keeping edits that could never be sent and syncing again and again.
 

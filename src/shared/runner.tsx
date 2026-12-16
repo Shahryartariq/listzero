@@ -8,6 +8,7 @@
  */
 import { useEffect } from "react";
 import { authClient } from "../account/client";
+import { SEND_CHARS, upTo } from "../lib/batch";
 import {
   applyReply,
   forgetSpace,
@@ -75,7 +76,8 @@ export function SharedRunner() {
         for (let round = 0; round < ROUNDS; round++) {
           const base = readSpace();
           if (!base || base.userId !== userId) break;
-          const changes = pendingChanges(base);
+          // In batches the server takes (2,000 at most, and within SEND_CHARS); the rest go next round.
+          const changes = upTo(pendingChanges(base), 1000, SEND_CHARS);
           const reply = await post({ cursors: base.cursors, changes });
           const now = readSpace();
           if (!now || now.userId !== userId) break;
