@@ -6,6 +6,8 @@ import { REMIND_CHOICES } from "./reminders";
 import {
   DEFAULT_SETTINGS,
   LIST_COLORS,
+  MAX_LISTS,
+  MAX_TASKS,
   PALETTES,
   emptyData,
   type AppData,
@@ -19,12 +21,12 @@ import {
   type TaskList,
 } from "./types";
 
+export { MAX_LISTS, MAX_TASKS };
+
 export const STORAGE_KEY = "listzero:v1";
-export const MAX_TASKS = 5000;
 export const MAX_TITLE = 300;
 export const MAX_NOTES = 5000;
 const MAX_STEPS = 50;
-export const MAX_LISTS = 100;
 const REPEATS: Repeat[] = ["daily", "weekdays", "weekly", "monthly", "yearly"];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -139,14 +141,27 @@ export function readData(raw: unknown): AppData | null {
     });
   const seenTasks = new Set<string>();
   const tasks = raw.tasks
-    .slice(0, MAX_TASKS)
+    // A bound on the work for a file that is not ours; the real limit comes after.
+    .slice(0, MAX_TASKS * 4)
     .map((t) => readTask(t, seenLists))
     .filter((t): t is Task => {
       if (t === null || seenTasks.has(t.id)) return false;
       seenTasks.add(t.id);
       return true;
     });
-  return { version: 1, tasks, lists, settings: readSettings(raw.settings) };
+  return { version: 1, tasks: withinLimit(tasks), lists, settings: readSettings(raw.settings) };
+}
+
+/**
+ * At most MAX_TASKS tasks. Past it, the oldest finished ones go first, so open tasks and anything
+ * new are never the ones cut. The rest keep their order.
+ */
+export function withinLimit(tasks: Task[]): Task[] {
+  if (tasks.length <= MAX_TASKS) return tasks;
+  const finished = tasks.filter((t) => t.completedAt !== null).sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
+  const open = tasks.length - finished.length;
+  const kept = new Set(finished.slice(0, Math.max(0, MAX_TASKS - open)).map((t) => t.id));
+  return tasks.filter((t) => t.completedAt === null || kept.has(t.id)).slice(0, MAX_TASKS);
 }
 
 export function parseBackup(json: string): AppData | null {

@@ -237,6 +237,20 @@ describe("devices of one person", () => {
     await t.close();
   }, 60_000);
 
+  it("tasks with long notes and many steps go up and come down in batches that fit", async () => {
+    const t = await testApp();
+    const sam = await person(t, "sam@a.test", "sam");
+    const laptop = device(t, sam.user, sam.session);
+    // About 20,000 characters each: 400 of them are far over the server's 2 MB for one request.
+    const steps = Array.from({ length: 50 }, (_, i) => ({ id: `s${i}`, title: "A step with a few words in it, ".repeat(9), done: false }));
+    laptop.add(...Array.from({ length: 400 }, (_, i) => task(`t${i}`, { notes: "n".repeat(5000), steps })));
+    expect(await laptop.sync()).toEqual({ ok: true, first: true, sent: 400, received: 0 });
+    const phone = device(t, sam.user, await sam.another());
+    expect(await phone.sync()).toEqual({ ok: true, first: true, sent: 0, received: 400 });
+    expect(phone.data.tasks[0]?.steps).toHaveLength(50);
+    await t.close();
+  }, 60_000);
+
   it("more than an account may hold is refused, and nothing is lost on the device", async () => {
     const t = await testApp();
     const sam = await person(t, "sam@a.test", "sam");

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
+import { REPLY_CHARS } from "../src/lib/batch";
 import { INVITES_PER_HOUR, MAX_PEOPLE } from "./shared";
 import { browser, linkFor, testApp } from "./testing";
 
@@ -83,6 +84,30 @@ describe("shared lists", () => {
     const lists = (await syncOf(newbie)).lists;
     expect(lists.map((l) => [l.name, l.role])).toEqual([["Office", "view"]]);
     expect((await syncOf(sherry)).lists[0]?.invited).toEqual([]);
+    t.close();
+  });
+
+  it("a large reply is split by size across lists, and every task still arrives", async () => {
+    const t = await testApp();
+    const sherry = await person(t, "sherry");
+    const heavy = (id: string) => task(id, { notes: "n".repeat(5000) });
+    const office = await newList(sherry, "Office", Array.from({ length: 200 }, (_, i) => heavy(`o${i}`)));
+    const home = await newList(sherry, "Home", Array.from({ length: 200 }, (_, i) => heavy(`h${i}`)));
+    const seen = new Set<string>();
+    let cursors: Record<string, number> = {};
+    let replies = 0;
+    for (;;) {
+      const r = await sherry.post("/api/shared/sync", { cursors, changes: [] });
+      expect(JSON.stringify(r.data).length).toBeLessThan(REPLY_CHARS + 20_000);
+      const reply = r.data as unknown as Reply & { items: Record<string, { more: boolean }> };
+      for (const [listId, page] of Object.entries(reply.items)) for (const c of page.changes) seen.add(`${listId}:${c.id}`);
+      cursors = Object.fromEntries(Object.entries(reply.items).map(([id, page]) => [id, page.cursor]));
+      replies++;
+      if (!Object.values(reply.items).some((page) => page.more)) break;
+    }
+    expect(replies).toBeGreaterThan(1);
+    expect([...seen].filter((k) => k.startsWith(office)).length).toBe(200);
+    expect([...seen].filter((k) => k.startsWith(home)).length).toBe(200);
     t.close();
   });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STORAGE_KEY, load, parseBackup, readData, save, serialize } from "./backup";
 import { exampleData } from "./examples";
-import { DEFAULT_SETTINGS, emptyData } from "./types";
+import { DEFAULT_SETTINGS, MAX_TASKS, emptyData } from "./types";
 
 describe("readData", () => {
   it("round-trips real data unchanged", () => {
@@ -120,6 +120,23 @@ describe("readData", () => {
     const data = readData({ version: 1, tasks: [{ id: "a", title: "x".repeat(1000), notes: "n".repeat(9000) }] });
     expect(data?.tasks[0]?.title).toHaveLength(300);
     expect(data?.tasks[0]?.notes).toHaveLength(5000);
+  });
+});
+
+describe("over the task limit", () => {
+  it("cuts the oldest finished tasks, never open ones or the newest", () => {
+    const tasks = [
+      ...Array.from({ length: MAX_TASKS - 2 }, (_, i) => ({ id: `done${i}`, title: "Done", completedAt: 1000 + i })),
+      { id: "open-old", title: "Open" },
+      { id: "done-new", title: "Done today", completedAt: 999_999 },
+      { id: "open-new", title: "Added last" },
+    ];
+    const data = readData({ version: 1, tasks });
+    const ids = new Set(data?.tasks.map((t) => t.id));
+    expect(data?.tasks).toHaveLength(MAX_TASKS);
+    expect(ids.has("open-old") && ids.has("open-new") && ids.has("done-new")).toBe(true);
+    expect(ids.has("done0")).toBe(false);
+    expect(data?.tasks.at(-1)?.id).toBe("open-new");
   });
 });
 

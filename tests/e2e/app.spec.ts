@@ -1099,3 +1099,22 @@ test.describe("reminders", () => {
     await expect(toasts).not.toContainText("Call the dentist.");
   });
 });
+
+test.describe("limits", () => {
+  test("at 5,000 tasks a new one is refused with a way out, and nothing is lost on reload", async ({ page }) => {
+    const done = Array.from({ length: 4999 }, (_, i) => ({ title: `Old ${i}`, completedAt: 1_700_000_000_000 + i }));
+    await seed(page, [...done, { title: "Still open", due: day() }]);
+    await page.goto("/today");
+    await expect(row(page, "Still open")).toBeVisible();
+
+    await addTask(page, "One too many");
+    await expect(page.getByText("You've reached 5,000 tasks. Clear finished tasks in Done to make room.")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Add a task" })).toHaveValue("One too many");
+    await expect(row(page, "One too many")).toHaveCount(0);
+
+    await page.reload();
+    await expect(row(page, "Still open")).toBeVisible();
+    const count = await page.evaluate(() => (JSON.parse(localStorage.getItem("listzero:v1") ?? "{}") as { tasks: unknown[] }).tasks.length);
+    expect(count).toBe(5000);
+  });
+});

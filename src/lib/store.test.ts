@@ -14,7 +14,7 @@ import {
   totalEstimate,
   upcomingView,
 } from "./store";
-import { emptyData, type AppData, type Task, type TaskList } from "./types";
+import { MAX_LISTS, MAX_TASKS, emptyData, type AppData, type Task, type TaskList } from "./types";
 
 const TODAY = "2026-11-16";
 const dayOf = (ts: number) => toDay(new Date(ts));
@@ -285,5 +285,33 @@ describe("search and lists", () => {
     expect(findList(lists, "sideproject")?.id).toBe("side");
     expect(findList(lists, "wo")?.id).toBe("work");
     expect(findList(lists, "home")).toBeNull();
+  });
+});
+
+describe("limits", () => {
+  const full = (open: number): AppData => data(Array.from({ length: open }, (_, i) => task(`open ${i}`)));
+
+  it("never adds tasks past the limit, so a saved copy can always be read back whole", () => {
+    const state = full(MAX_TASKS - 1);
+    const next = reducer(state, { type: "addTasks", tasks: [task("fits"), task("no room")] });
+    expect(next.tasks).toHaveLength(MAX_TASKS);
+    expect(next.tasks.at(-1)?.title).toBe("fits");
+    expect(reducer(next, { type: "addTasks", tasks: [task("still no room")] })).toBe(next);
+  });
+
+  it("moves a repeating task on when full, without a finished copy", () => {
+    const daily = task("Water plants", { due: TODAY, repeat: "daily" });
+    const base = full(MAX_TASKS - 1);
+    const state = { ...base, tasks: [...base.tasks, daily] };
+    const next = reducer(state, { type: "completeTask", id: daily.id, at: 5, today: TODAY, logId: "log" });
+    expect(next.tasks).toHaveLength(MAX_TASKS);
+    expect(next.tasks.find((t) => t.id === daily.id)?.due).toBe("2026-11-17");
+    expect(next.tasks.some((t) => t.id === "log")).toBe(false);
+  });
+
+  it("never adds a list past the limit", () => {
+    const lists: TaskList[] = Array.from({ length: MAX_LISTS }, (_, i) => ({ id: `l${i}`, name: `List ${i}`, color: "slate", createdAt: i }));
+    const state = { ...emptyData(), lists };
+    expect(reducer(state, { type: "addList", list: { id: "extra", name: "Extra", color: "slate", createdAt: 1 } })).toBe(state);
   });
 });
