@@ -165,9 +165,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stri
 export function pendingChanges(s: Space): SharedChange[] {
   const changes: SharedChange[] = [];
   const here = new Set<string>();
+  // The server ignores anything sent to a list someone can only view, so nothing is sent from one.
+  const viewOnly = new Set(s.lists.filter((l) => l.role === "view").map((l) => l.id));
   for (const task of s.tasks) {
     const listId = task.listId;
-    if (!listId) continue;
+    if (!listId || viewOnly.has(listId)) continue;
     const key = keyOf(listId, task.id);
     here.add(key);
     const before = s.known[key];
@@ -181,7 +183,7 @@ export function pendingChanges(s: Space): SharedChange[] {
   for (const key of Object.keys(s.known)) {
     if (here.has(key)) continue;
     const [listId = "", id = ""] = key.split(":");
-    if (s.lists.some((l) => l.id === listId && l.role !== "view")) changes.push({ listId, id, data: null });
+    if (s.lists.some((l) => l.id === listId) && !viewOnly.has(listId)) changes.push({ listId, id, data: null });
   }
   return changes;
 }
@@ -225,6 +227,20 @@ export function applyReply(now: Space, base: Space, reply: SharedReply): Space {
         tasks = [...tasks, server];
       }
     }
+  }
+  // A list this person can only view (made view-only while edits here waited) shows what the server
+  // has: edits made here can't be sent, and kept they would wait forever.
+  const viewOnly = new Set(lists.filter((l) => l.role === "view").map((l) => l.id));
+  if (viewOnly.size > 0) {
+    const listOf = (key: string) => key.slice(0, key.indexOf(":"));
+    const kept = tasks
+      .filter((t) => !t.listId || !viewOnly.has(t.listId) || known[keyOf(t.listId, t.id)])
+      .map((t) => (t.listId && viewOnly.has(t.listId) ? known[keyOf(t.listId, t.id)]! : t));
+    const here = new Set(kept.map((t) => keyOf(t.listId ?? "", t.id)));
+    const missing = Object.entries(known)
+      .filter(([key]) => viewOnly.has(listOf(key)) && !here.has(key))
+      .map(([, t]) => t);
+    tasks = [...kept, ...missing];
   }
   return { ...now, lists, tasks, known, cursors };
 }

@@ -79,6 +79,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   to fit, for your own tasks and shared lists, and sharing a long list sends its tasks the same way.
 - Reminders stop reaching a device once its session ends, whether it signed out itself, was signed out from
   another device, had its password reset or simply expired. Before, only signing out on that device stopped them.
+- Someone made view-only in a shared list while their edits waited to sync now sees the list as it is, instead
+  of keeping edits that could never be sent and syncing again and again.
 - For developers: the local API, the server tests and the migration step find the migrations on Windows and in
   folders with spaces in their names.
 

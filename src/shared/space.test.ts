@@ -25,8 +25,21 @@ describe("shared lists on the device", () => {
 
   it("sends nothing from a list it can only view", () => {
     const s = { ...space([task("a", { title: "Mine" })], [task("a")]), lists: [{ ...list, role: "view" as const }] };
-    expect(pendingChanges({ ...s, known: {} }).length).toBe(1);
+    expect(pendingChanges(s)).toEqual([]);
+    expect(pendingChanges({ ...s, known: {} })).toEqual([]);
     expect(pendingChanges({ ...s, tasks: [] })).toEqual([]);
+  });
+
+  it("puts back the server's tasks when the list became view-only while edits here waited", () => {
+    const viewer = { ...list, role: "view" as const };
+    // Edited "a", added "new" and deleted "b" here, then the owner made this person a viewer.
+    const now = space([task("a", { title: "Edited here" }), task("new")], [task("a"), task("b")]);
+    const next = applyReply(now, now, { lists: [viewer], items: { [L]: { cursor: 3, more: false, reset: false, changes: [] } } });
+    expect(next.tasks.map((t) => [t.id, t.title])).toEqual([
+      ["a", "Task a"],
+      ["b", "Task b"],
+    ]);
+    expect(pendingChanges(next)).toEqual([]);
   });
 
   it("takes in what others changed, and keeps fields edited here while the request was away", () => {
