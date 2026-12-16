@@ -17,6 +17,7 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { MAX_TASKS, readTask } from "../src/lib/backup";
+import { REPLY_CHARS, upTo } from "../src/lib/batch";
 import { LIST_COLORS, type ListColor, type Task } from "../src/lib/types";
 import type { Database } from "./auth";
 import { rateLimit, sharedInvite, sharedItem, sharedList, sharedMember, user } from "./schema";
@@ -464,6 +465,8 @@ export async function syncShared(
   const lists = await listsFor(db, userId, site);
   const roles = new Map(lists.map((l) => [l.id, l.role]));
   const items: SharedSyncReply["items"] = {};
+  // What one reply may still carry, across all lists (see src/lib/batch.ts).
+  let room = REPLY_CHARS;
 
   for (const list of lists) {
     const changes = request.changes.filter((c) => c.listId === list.id);
@@ -513,14 +516,18 @@ export async function syncShared(
       const sent = request.cursors[list.id] ?? 0;
       const reset = sent > before;
       const cursor = reset ? 0 : sent;
+      // A reply that is already full leaves this list for the next round: its rows are newer than the cursor.
+      if (room <= 0) return { cursor: rev > cursor ? cursor : rev, changes: [], more: rev > cursor, reset };
       const found = await tx
         .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted, rev: sharedItem.rev })
         .from(sharedItem)
         .where(and(eq(sharedItem.listId, list.id), gt(sharedItem.rev, cursor)))
         .orderBy(asc(sharedItem.rev))
         .limit(PAGE + 1);
-      const more = found.length > PAGE;
-      const page = more ? found.slice(0, PAGE) : found;
+      const size = (r: (typeof found)[number]) => JSON.stringify(r.data ?? null).length + 80;
+      const page = upTo(found, PAGE, room, size);
+      const more = found.length > page.length;
+      for (const r of page) room -= size(r);
       return {
         cursor: more ? (page.at(-1)?.rev ?? cursor) : rev,
         changes: page.map((r) => ({ id: r.id, data: r.deleted ? null : readTask(r.data, null) })),
