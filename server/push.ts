@@ -11,7 +11,7 @@
 import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
 import { LATE_MS, REMIND_CHOICES, reminderText } from "../src/lib/reminders";
 import type { Database } from "./auth";
-import { pushSubscription, reminderSent, syncItem } from "./schema";
+import { pushSubscription, reminderSent, session, syncItem } from "./schema";
 
 export interface PushTarget {
   endpoint: string;
@@ -80,16 +80,16 @@ export function readSubscription(raw: unknown): Subscription {
   return { endpoint, p256dh, auth, timeZone, beforeMinutes: v.before as number };
 }
 
-/** Starts (or updates) reminders for one device of this person. */
-export async function subscribe(db: Database, userId: string, raw: unknown): Promise<void> {
+/** Starts (or updates) reminders for one device of this person, for as long as `sessionId` lasts. */
+export async function subscribe(db: Database, userId: string, sessionId: string, raw: unknown): Promise<void> {
   const s = readSubscription(raw);
   await db
     .insert(pushSubscription)
-    .values({ ...s, userId })
+    .values({ ...s, userId, sessionId })
     .onConflictDoUpdate({
       target: pushSubscription.endpoint,
       // A browser reused by someone else: the address now belongs to whoever signed in last.
-      set: { userId, p256dh: s.p256dh, auth: s.auth, timeZone: s.timeZone, beforeMinutes: s.beforeMinutes },
+      set: { userId, sessionId, p256dh: s.p256dh, auth: s.auth, timeZone: s.timeZone, beforeMinutes: s.beforeMinutes },
     });
   const devices = await db
     .select({ endpoint: pushSubscription.endpoint })
@@ -143,8 +143,12 @@ export async function sendDueReminders(
     })
     .from(pushSubscription)
     .innerJoin(syncItem, and(eq(syncItem.userId, pushSubscription.userId), eq(syncItem.kind, "task")))
+    .leftJoin(session, eq(session.id, pushSubscription.sessionId))
     .where(
       and(
+        // Only to devices still signed in (an ended session takes its row with it; one past its
+        // expiry may not have been cleared yet).
+        sql`(${pushSubscription.sessionId} is null or ${session.expiresAt} > now())`,
         eq(syncItem.deleted, false),
         sql`${syncItem.data}->>'completedAt' is null`,
         // Only tasks due around today anywhere on Earth, so the times below are worked out for few rows.

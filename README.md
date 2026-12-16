@@ -73,7 +73,7 @@ Listzero is built around those three moments.
 - **Select several tasks** (Ctrl- or Shift-click, or a long press) and give them a day or a list, finish or delete
   them together, with one Undo.
 - **Reminders** at a task's time or a little before: inside the app while it is open, and as notifications on a
-  closed app for signed-in accounts (Web Push).
+  closed app for signed-in accounts (Web Push). They stop on a device as soon as it is signed out, from anywhere.
 - **Add from anywhere:** the installed app's icon has "Add a task", and other apps can Share to Listzero.
 - **Board:** a Kanban view with To do, Doing and Done today. Move cards with the buttons on each card or by
   dragging; show today's tasks, the Inbox, one list or everything. More than three in Doing gets a gentle note,

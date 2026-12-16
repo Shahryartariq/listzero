@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
-import { pushSubscription } from "./schema";
+import { pushSubscription, session } from "./schema";
 import { browser, linkFor, testApp, testPush } from "./testing";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -105,6 +105,26 @@ describe("reminders to a closed app", () => {
     await sam.post("/api/push/unsubscribe", { endpoint: FCM });
     await sam.post("/api/sync", { cursor: 1, changes: [task("b", "Two", localIn(-1))] });
     expect(await (await clock()).json()).toEqual({ sent: 0, gone: 0, failed: 0 });
+    await t.close();
+  });
+
+  it("stop when the device's session ends anywhere: signed out of all devices, or expired", async () => {
+    const { t, push, sam, clock } = await setup();
+    // The phone turns reminders on; later the laptop signs every other device out.
+    const phone = browser(t.app);
+    await phone.post("/api/auth/sign-in/username", { username: "sam", password: PASSWORD });
+    expect((await phone.post("/api/push/subscribe", DEVICE)).status).toBe(200);
+    expect((await sam.post("/api/auth/revoke-other-sessions", {})).status).toBe(200);
+    await sam.post("/api/sync", { cursor: 0, changes: [task("a", "Private task", localIn(-1))] });
+    expect(await (await clock()).json()).toEqual({ sent: 0, gone: 0, failed: 0 });
+    expect(await t.db.select().from(pushSubscription).where(eq(pushSubscription.endpoint, FCM))).toHaveLength(0);
+
+    // Subscribed again from a live session, then that session runs out.
+    expect((await sam.post("/api/push/subscribe", DEVICE)).status).toBe(200);
+    await sam.post("/api/sync", { cursor: 1, changes: [task("b", "Also private", localIn(-1))] });
+    await t.db.update(session).set({ expiresAt: new Date(Date.now() - 60_000) });
+    expect(await (await clock()).json()).toEqual({ sent: 0, gone: 0, failed: 0 });
+    expect(push.sent).toHaveLength(0);
     await t.close();
   });
 });
