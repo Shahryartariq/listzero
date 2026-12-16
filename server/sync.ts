@@ -6,12 +6,17 @@
  * the same person take turns, because each sync locks that person's `sync_state` row first, so a
  * device can never miss a change that was being written while it asked.
  *
- * When two devices change the same task, the one that syncs last wins, one task at a time.
- * A deleted item keeps a row marked `deleted`, so other devices learn that it is gone.
+ * When two devices change the same task, each field keeps the latest change: a device sends which
+ * fields it changed, and only those are written over what is stored (a device that doesn't say sends
+ * the whole task, and the whole task is written). A task deleted elsewhere stays deleted. When what is
+ * stored ends up different from what a device sent, the reply carries the stored task back to it.
+ * A list is still one piece: the one that syncs last wins. A deleted item keeps a row marked `deleted`,
+ * so other devices learn that it is gone.
  */
-import { and, asc, eq, gt, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
 import { MAX_LISTS, MAX_TASKS, readList, readTask } from "../src/lib/backup";
 import { REPLY_CHARS, upTo } from "../src/lib/batch";
+import { TASK_FIELDS } from "../src/sync/engine";
 import type { Task, TaskList } from "../src/lib/types";
 import type { Database } from "./auth";
 import { syncItem, syncState } from "./schema";
@@ -23,7 +28,12 @@ export interface Change {
   id: string;
   /** The item, or null when it was deleted. */
   data: Task | TaskList | null;
+  /** A task's fields the device changed; only these are written. Absent: the whole task. */
+  fields?: string[];
 }
+
+/** The task fields a device may name (src/sync/engine.ts TASK_FIELDS). */
+const FIELDS = new Set<string>(TASK_FIELDS);
 
 export interface SyncRequest {
   cursor: number;
@@ -74,7 +84,7 @@ export function readSyncRequest(raw: unknown): SyncRequest {
   const byKey = new Map<string, Change>();
   for (const entry of body.changes) {
     if (typeof entry !== "object" || entry === null) continue;
-    const { kind, id, data } = entry as Record<string, unknown>;
+    const { kind, id, data, fields } = entry as Record<string, unknown>;
     if ((kind !== "task" && kind !== "list") || typeof id !== "string" || !ID.test(id)) continue;
     if (data === null) {
       byKey.set(`${kind}:${id}`, { kind, id, data: null });
@@ -82,7 +92,8 @@ export function readSyncRequest(raw: unknown): SyncRequest {
     }
     const item = kind === "task" ? readTask(data, null) : readList(data);
     if (!item || item.id !== id) continue;
-    byKey.set(`${kind}:${id}`, { kind, id, data: item });
+    const named = kind === "task" && Array.isArray(fields) ? fields.filter((f): f is string => typeof f === "string" && FIELDS.has(f)) : undefined;
+    byKey.set(`${kind}:${id}`, { kind, id, data: item, ...(named ? { fields: named } : {}) });
   }
   return { cursor, changes: [...byKey.values()] };
 }
@@ -98,8 +109,39 @@ export async function sync(db: Database, userId: string, request: SyncRequest): 
     const cursor = reset ? 0 : request.cursor;
 
     let rev = before;
+    // Stored tasks the device merged into, sent back when the result is not what it sent.
+    const merged: Change[] = [];
     if (request.changes.length > 0) {
-      const rows = request.changes.map((change) => ({
+      const partial = request.changes.filter((c) => c.kind === "task" && c.data && c.fields);
+      const stored = new Map<string, { data: unknown; deleted: boolean }>();
+      for (let i = 0; i < partial.length; i += 500) {
+        const found = await tx
+          .select({ id: syncItem.itemId, data: syncItem.data, deleted: syncItem.deleted })
+          .from(syncItem)
+          .where(and(eq(syncItem.userId, userId), eq(syncItem.kind, "task"), inArray(syncItem.itemId, partial.slice(i, i + 500).map((c) => c.id))));
+        for (const row of found) stored.set(row.id, row);
+      }
+      const writes: Change[] = [];
+      for (const change of request.changes) {
+        const row = change.fields ? stored.get(change.id) : undefined;
+        if (!row) {
+          writes.push(change);
+          continue;
+        }
+        // Deleted on another device meanwhile: it stays deleted (the device hears so below).
+        if (row.deleted) continue;
+        const current = readTask(row.data, null);
+        if (!current) {
+          writes.push(change);
+          continue;
+        }
+        const sent = change.data as unknown as Record<string, unknown>;
+        const task = readTask({ ...current, ...Object.fromEntries((change.fields ?? []).map((f) => [f, sent[f]])) }, null);
+        if (!task) continue;
+        writes.push({ kind: "task", id: change.id, data: task });
+        if (JSON.stringify(task) !== JSON.stringify(readTask(sent, null))) merged.push({ kind: "task", id: change.id, data: task });
+      }
+      const rows = writes.map((change) => ({
         userId,
         kind: change.kind,
         itemId: change.id,
@@ -150,7 +192,7 @@ export async function sync(db: Database, userId: string, request: SyncRequest): 
     // At most PAGE items and REPLY_CHARS of them, so a reply always fits in a response.
     const page = upTo(found, PAGE, REPLY_CHARS, (row) => JSON.stringify(row.data ?? null).length + 80);
     const more = found.length > page.length;
-    const changes: Change[] = [];
+    const changes: Change[] = [...merged];
     for (const row of page) {
       const kind = row.kind === "list" ? "list" : "task";
       if (row.deleted) {

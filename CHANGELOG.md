@@ -77,6 +77,9 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   account too.
 - Sync no longer gets stuck on tasks with long notes or many steps: changes go up and come down in batches sized
   to fit, for your own tasks and shared lists, and sharing a long list sends its tasks the same way.
+- Sync merges a task field by field, like shared lists: a change made offline on one device no longer undoes a
+  newer change to another field on another device (renaming a task on a phone kept the laptop's tick, instead
+  of bringing the task back). A task deleted on one device stays deleted.
 
 ## 1.0.0 (2026-11-16)
 

@@ -66,11 +66,21 @@ describe("what a device sends", () => {
     const known = fingerprintsOf(before);
     const after = data([task("t1"), task("t2", { title: "Edited" }), task("t4")], [list("work")]);
     expect(localChanges(after, known)).toEqual<Change[]>([
-      { kind: "task", id: "t2", data: task("t2", { title: "Edited" }) },
+      { kind: "task", id: "t2", data: task("t2", { title: "Edited" }), fields: ["title"] },
       { kind: "task", id: "t4", data: task("t4") },
       { kind: "list", id: "home", data: null },
       { kind: "task", id: "t3", data: null },
     ]);
+  });
+
+  it("names every field that changed, and sends a task whole when its fingerprint is from before fields", () => {
+    const before = data([task("t1"), task("t2")]);
+    const known = fingerprintsOf(before);
+    const after = data([task("t1", { completedAt: 5, steps: [{ id: "s", title: "Step", done: true }] }), task("t2", { notes: "More" })]);
+    expect(localChanges(after, known).map((c) => c.fields)).toEqual([["steps", "completedAt"], ["notes"]]);
+    // An older device kept one short fingerprint per task.
+    const old = { ...known, task: { ...known.task, t2: "abc123" } };
+    expect(localChanges(after, old).find((c) => c.id === "t2")).not.toHaveProperty("fields");
   });
 });
 
