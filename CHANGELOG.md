@@ -71,6 +71,10 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
+- Tasks are never lost at the limit of 5,000 tasks or 100 lists. Adding past it says so and keeps what was typed;
+  a repeating task still moves on without its copy in Done; and a copy over the limit drops its oldest finished
+  tasks, never open or new ones. Before, the newest tasks over the limit vanished on the next visit, and from the
+  account too.
 
 ## 1.0.0 (2026-11-16)
 

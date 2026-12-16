@@ -64,7 +64,8 @@ export interface Store {
   /** Several changes at once (to selected tasks), with one message and one Undo for all of them. */
   batch(actions: Action[], message: string): void;
   clearDone(): void;
-  addList(name: string, color?: ListColor): string;
+  /** The list's id, or null when there is no room for another list. */
+  addList(name: string, color?: ListColor): string | null;
   updateList(id: string, patch: { name?: string; color?: ListColor }): void;
   deleteList(id: string): void;
   updateSettings(patch: Partial<Settings>): void;
