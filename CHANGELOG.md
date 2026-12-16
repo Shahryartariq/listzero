@@ -83,6 +83,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   of keeping edits that could never be sent and syncing again and again.
 - For developers: the local API, the server tests and the migration step find the migrations on Windows and in
   folders with spaces in their names.
+- Messages with Undo stay open while the pointer is on them or keyboard focus is in them, and close a moment after
+  it leaves, so Undo can't disappear while you reach for it.
 - Sync merges a task field by field, like shared lists: a change made offline on one device no longer undoes a
   newer change to another field on another device (renaming a task on a phone kept the laptop's tick, instead
   of bringing the task back). A task deleted on one device stays deleted.
