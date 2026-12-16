@@ -203,7 +203,7 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
         if (!session) return error(401, "UNAUTHORIZED", "Sign in to get reminders when Listzero is closed");
         await seen(session);
         const body = await readJson(request);
-        if (pathname === "/api/push/subscribe") await subscribe(db, session.user.id, body);
+        if (pathname === "/api/push/subscribe") await subscribe(db, session.user.id, session.session.id, body);
         else await unsubscribe(db, session.user.id, body);
         return json({ status: true });
       }

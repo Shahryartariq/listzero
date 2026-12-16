@@ -292,13 +292,16 @@ export const pushSubscription = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
+    // The session that asked: reminders stop when it ends (signed out anywhere, expired, revoked).
+    // Empty only for devices that subscribed before 1.1; they get one the next time they open the app.
+    sessionId: uuid("session_id").references(() => session.id, { onDelete: "cascade" }),
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
     timeZone: text("time_zone").notNull(),
     beforeMinutes: integer("before_minutes").notNull().default(0),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
-  (table) => [index("push_subscription_user_id_idx").on(table.userId)],
+  (table) => [index("push_subscription_user_id_idx").on(table.userId), index("push_subscription_session_id_idx").on(table.sessionId)],
 );
 
 /**

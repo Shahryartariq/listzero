@@ -77,6 +77,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   account too.
 - Sync no longer gets stuck on tasks with long notes or many steps: changes go up and come down in batches sized
   to fit, for your own tasks and shared lists, and sharing a long list sends its tasks the same way.
+- Reminders stop reaching a device once its session ends, whether it signed out itself, was signed out from
+  another device, had its password reset or simply expired. Before, only signing out on that device stopped them.
 
 ## 1.0.0 (2026-11-16)
 
