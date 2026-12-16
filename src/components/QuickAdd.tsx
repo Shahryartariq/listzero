@@ -91,6 +91,8 @@ export function QuickAdd({ defaults, staysHere }: QuickAddProps) {
 
   const add = (lines: string[]) => {
     const created = store.addFromText(lines, defaults, off);
+    // Nothing was added (no room left): keep what was typed.
+    if (created.length === 0 && lines.some((l) => parseTask(l, new Date(), off).title)) return;
     const hidden = staysHere ? created.filter((t) => !staysHere(t)) : [];
     if (created.length > 1) {
       store.notify(`Added ${created.length} tasks.`);

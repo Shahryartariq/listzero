@@ -5,7 +5,7 @@ import { DEFAULT_DISPLAY, isDefault, placeTask } from "../lib/display";
 import { newId } from "../lib/id";
 import { parseTask, type TokenKind } from "../lib/parse";
 import { findList, reducer, type TaskPatch } from "../lib/store";
-import { LIST_COLORS, type AppData, type ListColor, type Settings, type Task } from "../lib/types";
+import { LIST_COLORS, MAX_LISTS, MAX_TASKS, type AppData, type ListColor, type Settings, type Task } from "../lib/types";
 import { StoreContext, type AddDefaults, type Store, type Toast, type ToastAction } from "./store-context";
 import {
   ACTIVE_KEY,
@@ -23,6 +23,8 @@ import {
 } from "./workspace";
 
 const TOAST_MS = 7000;
+const TASKS_FULL = `You've reached ${MAX_TASKS.toLocaleString("en")} tasks. Clear finished tasks in Done to make room.`;
+const LISTS_FULL = `You've reached ${MAX_LISTS} lists. Delete one to add another.`;
 const PERSIST_KEY = "listzero:persist";
 
 /**
@@ -302,9 +304,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       ...extra,
     });
 
-    const addList = (name: string, color?: ListColor): string => {
+    const addList = (name: string, color?: ListColor): string | null => {
       const existing = dataRef.current.lists.find((l) => l.name.toLowerCase() === name.trim().toLowerCase());
       if (existing) return existing.id;
+      if (dataRef.current.lists.length >= MAX_LISTS) {
+        notify(LISTS_FULL);
+        return null;
+      }
       const id = newId();
       const picked = color ?? LIST_COLORS[dataRef.current.lists.length % LIST_COLORS.length] ?? "slate";
       const list = { id, name: name.trim().slice(0, 60), color: picked, createdAt: Date.now() };
@@ -356,6 +362,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ),
           );
         });
+        const room = Math.max(0, MAX_TASKS - dataRef.current.tasks.length);
+        if (created.length > room) {
+          created.splice(room);
+          notify(TASKS_FULL);
+        }
         if (created.length > 0) dispatch({ type: "addTasks", tasks: created });
         return created;
       },
