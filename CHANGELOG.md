@@ -71,6 +71,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
+- Reminders stop reaching a device once its session ends, whether it signed out itself, was signed out from
+  another device, had its password reset or simply expired. Before, only signing out on that device stopped them.
 
 ## 1.0.0 (2026-11-16)
 
