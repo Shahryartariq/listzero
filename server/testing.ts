@@ -3,6 +3,7 @@
  * the real auth and sync code, and an outbox in place of an email account.
  */
 import { PGlite } from "@electric-sql/pglite";
+import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { createApp } from "./app";
@@ -40,7 +41,7 @@ export async function testApp(env: Record<string, string> = {}, extras: { push?:
   if (!config) throw new Error(missing.join("; "));
   const client = new PGlite();
   const db = drizzle(client, { schema });
-  await migrate(db, { migrationsFolder: new URL("../drizzle", import.meta.url).pathname });
+  await migrate(db, { migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
   const outbox: Mail[] = [];
   const app = createApp({ config, missing, db: db as unknown as Database, mailer: outboxMailer(outbox, false), push: extras.push });
   return { app, outbox, db: db as unknown as Database, config, close: () => client.close() };
