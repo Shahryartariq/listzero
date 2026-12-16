@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { MAX_LISTS } from "../src/lib/backup";
+import { REPLY_CHARS } from "../src/lib/batch";
 import { createApp } from "./app";
 import { isListedAdmin, readConfig } from "./env";
 import { account } from "./schema";
@@ -384,6 +385,31 @@ describe("sync", () => {
     expect((await sam.post("/api/sync", { cursor: 0, changes: [] })).data).toMatchObject({ cursor: 0, changes: [] });
     const tooLong = await sam.post("/api/sync", { cursor: 0, changes: Array.from({ length: 2001 }, (_, i) => task(`t${i}`)) });
     expect(tooLong.status).toBe(413);
+    await t.close();
+  });
+
+  it("splits a large reply by size, so tasks with long notes still reach a new device", async () => {
+    const t = await testApp();
+    const sam = await join(t, "sam@a.test", "sam");
+    const heavy = (id: string) => ({ kind: "task", id, data: { id, title: `Task ${id}`, notes: "ن".repeat(5000) } });
+    // 300 tasks of about 5,000 characters each: more than one reply may carry.
+    for (let i = 0; i < 3; i++) {
+      const batch = Array.from({ length: 100 }, (_, j) => heavy(`h${i * 100 + j}`));
+      expect((await sam.post("/api/sync", { cursor: 0, changes: batch })).status).toBe(200);
+    }
+    const seen = new Set<string>();
+    let cursor = 0;
+    let replies = 0;
+    for (;;) {
+      const reply = await sam.post("/api/sync", { cursor, changes: [] });
+      expect(JSON.stringify(reply.data).length).toBeLessThan(REPLY_CHARS + 10_000);
+      for (const change of reply.data?.changes as { id: string }[]) seen.add(change.id);
+      cursor = reply.data?.cursor as number;
+      replies++;
+      if (!reply.data?.more) break;
+    }
+    expect(replies).toBeGreaterThan(1);
+    expect(seen.size).toBe(300);
     await t.close();
   });
 
