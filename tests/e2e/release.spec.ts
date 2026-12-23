@@ -65,6 +65,25 @@ test.describe("search engines", () => {
     await context.close();
   });
 
+  test("the front page says who it is for, with pictures that load and never push it sideways", async ({ page }) => {
+    await page.goto("/");
+    const section = page.getByRole("region", { name: "Who it is for" });
+    await expect(section).toContainText("ADHD");
+    const pictures = section.getByRole("img");
+    await expect(pictures).toHaveCount(3);
+    for (const picture of await pictures.all()) {
+      await picture.scrollIntoViewIfNeeded();
+      await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+      // The space kept for it matches the picture, so nothing moves when it arrives.
+      const [kept, real] = await picture.evaluate((img: HTMLImageElement) => [
+        Number(img.getAttribute("width")) / Number(img.getAttribute("height")),
+        img.naturalWidth / img.naturalHeight,
+      ]);
+      expect(kept).toBeCloseTo(real ?? 0, 2);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  });
+
   for (const path of ["/", "/about"]) {
     test(`${path} keeps its text and its place while the app starts`, async ({ page }) => {
       const errors: string[] = [];

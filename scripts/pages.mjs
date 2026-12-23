@@ -4,7 +4,7 @@
 //   dist/about/index.html  the same app, with "How it works" in the head and its text in the page
 //   dist/404.html          app.html with its own title, served by the host with a real 404 status
 //   dist/sitemap.xml       with the date each page last changed
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { build } from "vite";
@@ -62,6 +62,9 @@ async function withText(html, path) {
   const text = await renderPage(path, accounts);
   // The Content-Security-Policy would block these, so the page would look or act differently until the app starts.
   if (/\sstyle="|<script|<template/.test(text)) throw new Error(`pages.mjs: ${path} has inline styles or scripts in its text`);
+  for (const [, file] of text.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)) {
+    if (!existsSync(new URL(file, dist))) throw new Error(`pages.mjs: ${path} shows ${file}, which this build did not make`);
+  }
   const known = JSON.stringify(accounts).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   return swap(html, /<div id="root"><\/div>/, () => `<div id="root" data-accounts="${known}">${text}</div>`, "empty #root");
 }

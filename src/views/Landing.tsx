@@ -5,6 +5,9 @@
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
 import { useAccountConfig } from "../account/config";
+import focusShot from "../assets/front/focus.webp";
+import planShot from "../assets/front/plan-my-day.webp";
+import todayShot from "../assets/front/today.webp";
 import { Zero } from "../components/TaskRow";
 import { useInBrowser } from "../state/useInBrowser";
 import { usePageTitle } from "../state/usePageTitle";
@@ -98,6 +101,55 @@ function GoogleStart() {
   );
 }
 
+/** The three hard moments Listzero is built around, each with the screen that helps. */
+const MOMENTS = [
+  {
+    title: "Write it down before it goes",
+    text: "Type one sentence. Listzero reads the day, time, list and priority out of it, and shows what it understood.",
+    shot: todayShot,
+    height: 936,
+    alt: "Today, with “Call the dentist tomorrow 5pm #health p1 15m” typed and read as a list, a priority, a day, a time and a length",
+  },
+  {
+    title: "Face one thing, not a long list",
+    text: "Plan my day goes through leftover tasks one at a time. Give each one a day, or let it go.",
+    shot: planShot,
+    height: 720,
+    alt: "Plan my day, asking about one leftover task: today, tomorrow or next week",
+  },
+  {
+    title: "Get started",
+    text: "Focus shows one task and its next step. “Just 2 minutes” starts a short timer, because starting is usually the hard part.",
+    shot: focusShot,
+    height: 888,
+    alt: "Focus, with one task on a dark screen, its two steps and a timer that starts at “Just 2 minutes”",
+  },
+];
+
+function WhoItIsFor() {
+  return (
+    <section className="moments" aria-labelledby="who-for">
+      <h2 id="who-for" className="moments__title">
+        Who it is for
+      </h2>
+      <p className="moments__lead">
+        Most to-do apps assume the hard part is organising. For a lot of people, and especially for people with ADHD, the
+        hard parts are catching a thought before it is gone, facing a long list, and starting. Listzero is built around
+        those three moments.
+      </p>
+      {MOMENTS.map((moment) => (
+        <div key={moment.title} className="moment">
+          <div>
+            <h3 className="moment__title">{moment.title}</h3>
+            <p className="moment__text">{moment.text}</p>
+          </div>
+          <img className="moment__shot" src={moment.shot} alt={moment.alt} width={1152} height={moment.height} loading="lazy" decoding="async" />
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function Landing() {
   usePageTitle(null);
   const store = useStore();
@@ -152,6 +204,8 @@ export function Landing() {
           <strong>Free and private.</strong> No ads, nothing you write is tracked, and it works offline.
         </li>
       </ul>
+
+      <WhoItIsFor />
 
       <footer className="landing__foot">
         <Link to="/about">How it works</Link>

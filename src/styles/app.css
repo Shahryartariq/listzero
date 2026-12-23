@@ -3497,6 +3497,62 @@ td[data-today="true"] .cal__num {
   color: var(--ink);
 }
 
+/* Below the fold: who it is for, and the three moments with their screens. */
+.moments {
+  margin-top: clamp(3.5rem, 10vh, 6rem);
+}
+
+.moments__title {
+  margin: 0 0 0.9rem;
+  font-family: var(--display);
+  font-size: clamp(2.25rem, 4.5vw, 3.25rem);
+  font-weight: 900;
+  line-height: 1;
+}
+
+.moments__lead {
+  max-width: 42rem;
+  margin: 0;
+  font-size: 1.125rem;
+  line-height: 1.6;
+}
+
+.moment {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 4rem);
+  margin-top: clamp(2.5rem, 7vh, 4rem);
+}
+
+.moment:nth-of-type(even) > .moment__shot {
+  order: -1;
+}
+
+.moment:nth-of-type(even) {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr);
+}
+
+.moment__title {
+  margin: 0 0 0.5rem;
+  font-size: 1.375rem;
+  line-height: 1.25;
+}
+
+.moment__text {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.moment__shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+}
+
 .landing__foot {
   display: flex;
   flex-wrap: wrap;
@@ -3517,6 +3573,16 @@ td[data-today="true"] .cal__num {
 
   .landing__actions .btn {
     flex: 1 1 100%;
+  }
+
+  .moment,
+  .moment:nth-of-type(even) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.1rem;
+  }
+
+  .moment:nth-of-type(even) > .moment__shot {
+    order: 0;
   }
 }
 
