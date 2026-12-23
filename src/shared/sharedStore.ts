@@ -25,6 +25,37 @@ export function stampHere(task: Task, before: Task | null, userId: string): Task
   return next;
 }
 
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+/**
+ * The list's tasks with one action taken back, and nothing else. `before` and `after` are the tasks
+ * around that action; `now` is the list as it is when Undo is pressed, which may hold what others
+ * did since. A field someone changed again after the action keeps their value.
+ */
+export function takeBack(now: Task[], before: Task[], after: Task[]): Task[] {
+  const was = new Map(before.map((t) => [t.id, t]));
+  const became = new Map(after.map((t) => [t.id, t]));
+  const here = new Set(now.map((t) => t.id));
+  const kept = now
+    // Added by the action (the finished copy of a repeating task).
+    .filter((t) => was.has(t.id) || !became.has(t.id))
+    .map((t) => {
+      const from = was.get(t.id);
+      const to = became.get(t.id);
+      if (!from || !to || from === to) return t;
+      const next = { ...t } as Record<string, unknown>;
+      const [a, b] = [from, to] as unknown as Record<string, unknown>[];
+      for (const field of new Set([...Object.keys(a!), ...Object.keys(b!)])) {
+        if (same(a![field], b![field]) || !same(next[field], b![field])) continue;
+        if (a![field] === undefined) delete next[field];
+        else next[field] = a![field];
+      }
+      return next as unknown as Task;
+    });
+  // Deleted by the action.
+  return [...kept, ...before.filter((t) => !became.has(t.id) && !here.has(t.id))];
+}
+
 export function sharedStore(personal: Store, list: SharedList): Store {
   const listId = list.id;
   const canEdit = list.role !== "view";
@@ -47,19 +78,20 @@ export function sharedStore(personal: Store, list: SharedList): Store {
     requestSharedSync();
   };
 
-  /** Runs one of the store's own actions on this list's tasks. Returns the tasks as they were, for Undo. */
-  const commit = (action: Action): Task[] | null => {
+  /** Runs some of the store's own actions on this list's tasks. Returns what takes them back, for Undo. */
+  const commit = (...actions: Action[]): (() => void) | null => {
     if (!canEdit) {
       personal.notify("You can only view this list.");
       return null;
     }
     const before = view();
-    setTasks(reducer(before, action).tasks);
-    return before.tasks;
+    setTasks(actions.reduce(reducer, before).tasks);
+    const after = view().tasks;
+    return () => setTasks(takeBack(view().tasks, before.tasks, after));
   };
 
-  const withUndo = (message: string, before: Task[] | null) => {
-    if (before) personal.notifyUndo(message, () => setTasks(before));
+  const withUndo = (message: string, undo: (() => void) | null) => {
+    if (undo) personal.notifyUndo(message, undo);
   };
 
   return {
@@ -110,8 +142,8 @@ export function sharedStore(personal: Store, list: SharedList): Store {
         return;
       }
       const at = Date.now();
-      const before = commit({ type: "completeTask", id, at, today: personal.dayOf(at), logId: newId() });
-      withUndo(task.repeat ? "Done. It comes back on its next day." : "Done.", before);
+      const undo = commit({ type: "completeTask", id, at, today: personal.dayOf(at), logId: newId() });
+      withUndo(task.repeat ? "Done. It comes back on its next day." : "Done.", undo);
     },
     deleteTask(id) {
       withUndo("Task deleted for everyone in this list.", commit({ type: "deleteTask", id }));
@@ -121,13 +153,7 @@ export function sharedStore(personal: Store, list: SharedList): Store {
     },
     batch(actions, message) {
       if (actions.length === 0) return;
-      if (!canEdit) {
-        personal.notify("You can only view this list.");
-        return;
-      }
-      const before = view();
-      setTasks(actions.reduce(reducer, before).tasks);
-      withUndo(message, before.tasks);
+      withUndo(message, commit(...actions));
     },
     clearDone() {
       withUndo("Finished tasks cleared for everyone in this list.", commit({ type: "clearDone" }));
@@ -135,9 +161,9 @@ export function sharedStore(personal: Store, list: SharedList): Store {
     moveTask(viewKey, shown, id, to) {
       const orders = placeTask(shown, id, to);
       if (Object.keys(orders).length === 0) return;
-      const before = commit({ type: "setOrders", orders });
+      const moved = commit({ type: "setOrders", orders }) !== null;
       const display = personal.data.settings.display[viewKey] ?? DEFAULT_DISPLAY;
-      if (before && display.sort !== "manual") {
+      if (moved && display.sort !== "manual") {
         personal.setDisplay(viewKey, { ...display, sort: "manual" });
         personal.notify("Sorted by your order now.");
       }

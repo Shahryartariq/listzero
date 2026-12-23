@@ -68,6 +68,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   works.
 - Share invites are limited to 20 an hour per person and aren't sent twice to someone still invited; changing the
   email and deleting the account are limited to 3 tries in 5 minutes.
+- Undo in a shared list takes back only what you did. It no longer removes tasks others added meanwhile, or reverts
+  their changes.
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - Search results and AI tools get the facts right: `llms.txt` and the structured data now mention accounts, sync,
   shared lists and reminders, descriptions are short enough to show in full, and the sitemap gives the date each
