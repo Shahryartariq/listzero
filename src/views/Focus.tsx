@@ -257,15 +257,22 @@ function FocusTask({ task, position, total, takeFocus, place, back = "/today", o
     if (!awake || !("wakeLock" in navigator)) return;
     let lock: WakeLockSentinel | null = null;
     let gone = false;
-    navigator.wakeLock
-      .request("screen")
-      .then((l) => {
-        if (gone) void l.release();
-        else lock = l;
-      })
-      .catch(() => {});
+    const ask = () => {
+      // The browser lets go of it whenever the page is out of sight, and refuses it until it is back.
+      if (document.visibilityState !== "visible") return;
+      navigator.wakeLock
+        .request("screen")
+        .then((l) => {
+          if (gone) void l.release();
+          else lock = l;
+        })
+        .catch(() => {});
+    };
+    ask();
+    document.addEventListener("visibilitychange", ask);
     return () => {
       gone = true;
+      document.removeEventListener("visibilitychange", ask);
       void lock?.release().catch(() => {});
     };
   }, [awake]);
