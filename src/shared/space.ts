@@ -190,10 +190,11 @@ export function pendingChanges(s: Space): SharedChange[] {
 }
 
 /**
- * Takes in the server's reply. `base` is the state the request was built from: a task changed here
- * while the request was away keeps the fields changed here, and they go out with the next sync.
+ * Takes in the server's reply. `base` is the state the request was built from and `sent` the changes
+ * it carried. What was changed here and not sent (while the request was away, or left for the next
+ * one because this one was full) stays, field by field, and goes out with the next sync.
  */
-export function applyReply(now: Space, base: Space, reply: SharedReply): Space {
+export function applyReply(now: Space, base: Space, reply: SharedReply, sent: SharedChange[] = pendingChanges(base)): Space {
   const lists = reply.lists;
   const inList = new Set(lists.map((l) => l.id));
   let tasks = now.tasks.filter((t) => t.listId && inList.has(t.listId));
@@ -202,23 +203,27 @@ export function applyReply(now: Space, base: Space, reply: SharedReply): Space {
   for (const list of lists) cursors[list.id] = now.cursors[list.id] ?? 0;
 
   const baseTasks = new Map(base.tasks.map((t) => [keyOf(t.listId ?? "", t.id), t]));
+  const told = new Set(sent.map((c) => keyOf(c.listId, c.id)));
   for (const [listId, page] of Object.entries(reply.items)) {
     if (!inList.has(listId)) continue;
     cursors[listId] = page.cursor;
     for (const change of page.changes) {
       const key = keyOf(listId, change.id);
       const local = tasks.find((t) => t.listId === listId && t.id === change.id);
-      const editedMeanwhile = local && !same(local, baseTasks.get(key));
       if (change.data === null) {
         delete known[key];
-        if (!editedMeanwhile) tasks = tasks.filter((t) => !(t.listId === listId && t.id === change.id));
+        // Edited here since the request left: it comes back, with the next sync.
+        if (!local || same(local, baseTasks.get(key))) tasks = tasks.filter((t) => !(t.listId === listId && t.id === change.id));
         continue;
       }
       const server: Task = { ...change.data, listId };
+      // What the server has had from here: this task as it was sent, or as it was last received.
+      const before = told.has(key) ? baseTasks.get(key) : now.known[key];
       known[key] = server;
-      if (editedMeanwhile && local) {
-        // Keep the fields changed here since the request left; take the rest from the server.
-        const before = baseTasks.get(key);
+      // Deleted here, and the server doesn't know yet: it stays deleted.
+      if (!local && (now.known[key] || baseTasks.has(key))) continue;
+      if (local && !same(local, before)) {
+        // Keep the fields changed here that it hasn't had; take the rest from the server.
         const mine = FIELDS.filter((f) => !same(local[f], before?.[f]));
         const merged = { ...server, ...Object.fromEntries(mine.map((f) => [f, local[f]])) } as Task;
         tasks = tasks.map((t) => (t === local ? merged : t));

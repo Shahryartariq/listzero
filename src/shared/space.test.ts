@@ -92,6 +92,27 @@ describe("shared lists on the device", () => {
   });
 });
 
+describe("changes that have not gone out yet", () => {
+  const reply = (...changes: { id: string; data: Task | null }[]) => ({ lists: [list], items: { [L]: { cursor: 5, more: false, reset: false, changes } } });
+
+  it("a task left for the next request keeps its own fields and takes the rest", () => {
+    const now = space([task("a", { title: "Mine" }), task("b", { title: "Mine" })], [task("a"), task("b")]);
+    // Only "a" fitted in the request; meanwhile someone else wrote notes on "b".
+    const sent = pendingChanges(now).filter((c) => c.id === "a");
+    const next = applyReply(now, now, reply({ id: "a", data: task("a", { title: "Mine" }) }, { id: "b", data: task("b", { notes: "Theirs" }) }), sent);
+    expect(next.tasks.find((t) => t.id === "b")).toMatchObject({ title: "Mine", notes: "Theirs" });
+    expect(pendingChanges(next)).toEqual([expect.objectContaining({ id: "b", fields: ["title"] })]);
+  });
+
+  it("a task deleted here while the request was away does not come back", () => {
+    const base = space([task("a")], [task("a")]);
+    const now = { ...base, tasks: [] };
+    const next = applyReply(now, base, reply({ id: "a", data: task("a", { notes: "Theirs" }) }));
+    expect(next.tasks).toEqual([]);
+    expect(pendingChanges(next)).toEqual([{ listId: L, id: "a", data: null }]);
+  });
+});
+
 describe("Undo in a shared list", () => {
   /** The list as a store, with the last Undo it offered. */
   const open = (tasks: Task[]) => {

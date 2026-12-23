@@ -95,7 +95,7 @@ export function SharedRunner() {
           const reply = await post({ cursors: base.cursors, changes });
           const now = readSpace();
           if (!now || now.userId !== userId) break;
-          const next = applyReply(now, base, reply);
+          const next = applyReply(now, base, reply, changes);
           setSpace(next);
           const more = Object.values(reply.items).some((i) => i.more);
           if (!more && pendingChanges(next).length === 0) break;

@@ -312,6 +312,64 @@ describe("devices of one person", () => {
     await t.close();
   }, 60_000);
 
+  it("edits waiting behind a full batch are kept when another device changed the same tasks", async () => {
+    const t = await testApp();
+    const sam = await person(t, "sam@a.test", "sam");
+    const phone = device(t, sam.user, sam.session);
+    phone.edit((d) => ({ ...d, lists: [{ id: "work", name: "Work", color: "blue", createdAt: 1 }] }));
+    phone.add(...Array.from({ length: 1500 }, (_, i) => task(`t${i}`)));
+    await phone.sync();
+    const laptop = device(t, sam.user, await sam.another());
+    await laptop.sync();
+
+    // The laptop changes three tasks and the phone, offline, all of them, and deletes one of the three.
+    laptop.edit((d) => ({
+      ...d,
+      tasks: d.tasks.map((x) => (["t1400", "t1450", "t1499"].includes(x.id) ? { ...x, notes: "From the laptop", priority: 1 as const } : x)),
+    }));
+    await laptop.sync();
+    phone.edit((d) => ({
+      ...d,
+      tasks: d.tasks.filter((x) => x.id !== "t1450").map((x) => ({ ...x, title: `${x.title}!`, ...(x.id === "t1499" ? { priority: 3 as const } : {}) })),
+    }));
+    expect((await phone.sync()).ok).toBe(true);
+    await laptop.sync();
+
+    for (const d of [phone, laptop]) {
+      const by = new Map(d.data.tasks.map((x) => [x.id, x]));
+      expect(by.get("t1400")).toMatchObject({ title: "Task t1400!", notes: "From the laptop", priority: 1 });
+      expect(by.get("t1499")).toMatchObject({ title: "Task t1499!", notes: "From the laptop", priority: 3 });
+      expect(by.has("t1450")).toBe(false);
+      expect(d.data.tasks.filter((x) => x.title.endsWith("!"))).toHaveLength(1499);
+      expect(pendingCount(d.io)).toBe(0);
+    }
+    await t.close();
+  }, 60_000);
+
+  it("an edit made while a sync is away keeps only its own field, and another device's edit to another", async () => {
+    const t = await testApp();
+    const sam = await person(t, "sam@a.test", "sam");
+    const phone = device(t, sam.user, sam.session);
+    phone.add(task("a"));
+    await phone.sync();
+    const laptop = device(t, sam.user, await sam.another());
+    await laptop.sync();
+    laptop.edit((d) => ({ ...d, tasks: d.tasks.map((x) => ({ ...x, notes: "From the laptop" })) }));
+    await laptop.sync();
+
+    const post = phone.io.post;
+    phone.io.post = async (body) => {
+      const reply = await post(body);
+      phone.io.post = post;
+      phone.edit((d) => ({ ...d, tasks: d.tasks.map((x) => ({ ...x, title: "Renamed" })) }));
+      return reply;
+    };
+    await phone.sync();
+    await laptop.sync();
+    for (const d of [phone, laptop]) expect(d.data.tasks[0]).toMatchObject({ title: "Renamed", notes: "From the laptop" });
+    await t.close();
+  });
+
   it("half an emoji or a null character in one task does not stop the rest", async () => {
     const t = await testApp();
     const sam = await person(t, "sam@a.test", "sam");

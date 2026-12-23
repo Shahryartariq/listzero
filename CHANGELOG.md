@@ -64,6 +64,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Faster with a long history: ticking and typing take about half the time with 1,500 tasks, and Search and Done
   show 100 tasks at a time with "Show more".
 - Opening the app syncs once instead of twice.
+- Two devices changing the same task never undo each other's edits to different fields, also when many changes are
+  waiting to be sent or an edit is made while a sync is running.
 - A half-copied emoji or a hidden null character in a task no longer stops the whole account from syncing.
 - Join links say what is wrong: sign in, already signed in, offline (with Try again), or a link that no longer
   works.

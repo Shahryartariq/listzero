@@ -9,6 +9,8 @@ import {
   applyChanges,
   changedBetween,
   emptyFingerprints,
+  keepUnsent,
+  keyOf,
   loadSyncState,
   localChanges,
   saveSyncState,
@@ -132,16 +134,24 @@ export async function syncOnce(io: SyncIO, adopt?: "merge" | "replace"): Promise
       const sending = upTo(waiting, BATCH, SEND_CHARS);
       const { cursor, changes, reset } = await exchange(io, current.cursor, sending);
 
-      // Anything edited here while the request was away stays as it is and goes out next round.
+      // What this device changed and the server has not had yet stays, and goes out next round:
+      // edits made while the request was away, and edits still waiting behind a full batch.
       const now = io.read();
-      io.load(applyChanges(now, changes, changedBetween(base, now)));
+      const told = settle(reset ? emptyFingerprints() : current.known, sending, []);
+      const meanwhile = changedBetween(base, now);
+      if (asking || reset) {
+        io.load(applyChanges(now, changes, meanwhile));
+      } else {
+        const ours = keepUnsent(now, told, changes);
+        // Deleted elsewhere, or new to both sides, and edited here just now: this device's version stays.
+        for (const c of changes) {
+          if (meanwhile.has(keyOf(c)) && (c.data === null || told[c.kind][c.id] === undefined)) ours.skip.add(keyOf(c));
+        }
+        io.load(applyChanges(now, ours.changes, ours.skip));
+      }
       if (io.keep && !io.keep(io.read())) throw new SyncFailure("full");
 
-      current = {
-        ...current,
-        cursor,
-        known: settle(reset ? emptyFingerprints() : current.known, sending, changes),
-      };
+      current = { ...current, cursor, known: settle(told, [], changes) };
       saveSyncState(io.storage, current, io.stateKey);
       sent += sending.length;
       received += changes.length;
