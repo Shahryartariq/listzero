@@ -1,13 +1,13 @@
 # Listzero
 
-> Listzero is a free, open-source to-do list for busy minds, built with ADHD in mind. Type tasks the way you say them, see one day at a time, break big things into steps, and get today to zero. No account; tasks are saved in the browser and work offline.
+> Listzero is a free, open-source to-do list for busy minds, built with ADHD in mind. Type tasks the way you say them, see one day at a time, break big things into steps, and get today to zero. No account needed: tasks are saved in the browser and work offline. An optional account syncs them between devices and adds shared lists.
 
-Listzero is a single-page web app. Every visitor starts with an empty list of their own, so the app screens (Inbox, Upcoming, Board, Settings) hold nothing to read. The pages below describe it.
+Listzero is a single-page web app. Every visitor starts with an empty list of their own, so the app screens (Today, Inbox, Upcoming, Board, Settings) hold nothing to read. The pages below describe it.
 
 ## Pages
 
-- [Listzero](https://listzero.vercel.app/): the app. Opens on Today, ready to type into.
-- [How Listzero works](https://listzero.vercel.app/about): what it does, the words quick add understands, keyboard shortcuts, where data is kept, and privacy.
+- [Listzero](https://listzero.vercel.app/): the front page. What Listzero is, a small Today to try, and the ways in: as a guest or with an account.
+- [How Listzero works](https://listzero.vercel.app/about): what it does, the words quick add understands, keyboard shortcuts, sharing a list, where data is kept, and privacy.
 
 ## Source
 
@@ -17,10 +17,14 @@ Listzero is a single-page web app. Every visitor starts with an empty list of th
 
 ## Facts
 
-- Price: free. No sign-up, no ads.
-- Data: kept in the browser's local storage on the visitor's device. Nothing is synced. A backup file can be saved and loaded in Settings.
+- Price: free. No ads. No sign-up needed.
+- Without an account: tasks are kept in the browser's local storage on the visitor's device and are never sent to a server. A backup file can be saved and loaded in Settings.
+- With an account (optional): tasks and lists are also kept on Listzero's server and sync between devices, including changes made offline. Sign in with email, Google or a passkey.
+- Shared lists (with an account): share a list with a few people by email or link. Each person can edit or only view, and tasks show who is on them.
+- Reminders: at a task's time or a little before, while Listzero is open.
+- Plan my day: goes through leftover and Inbox tasks one at a time.
 - Views: Inbox, Today, Upcoming, Board (To do, Doing, Done), Done, Focus (one task at a time with a timer), Search, and lists.
 - Layouts for each view: list, cards, board, calendar, table, with sorting and filters.
 - Appearance: six colour palettes, each with a light and a dark mode; larger text; reduced motion.
-- Not included: accounts, sync between devices, reminders, sharing, streaks.
+- Not included: team spaces, comments, chat, streaks, points or badges.
 - Made by Muhammad Shehryar (https://github.com/Shahryartariq).

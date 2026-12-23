@@ -3,12 +3,22 @@
 // This writes the few extra files that fix that:
 //   dist/about/index.html  the same app, with "How it works" in the head
 //   dist/404.html          the same app, served by the host with a real 404 status
-//   dist/sitemap.xml       with today's date
+//   dist/sitemap.xml       with the date each page last changed
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dist = new URL("../dist/", import.meta.url);
 const home = readFileSync(new URL("index.html", dist), "utf8");
 const SITE = "https://listzero.vercel.app";
+
+/**
+ * When the words on each page last changed, for the sitemap. Change the date when you change the page:
+ * search engines stop trusting dates that move without the page changing. (Git can't tell us here: the
+ * host builds from a shallow copy of the history.)
+ */
+const CHANGED = {
+  "/": "2026-12-23", // src/views/Landing.tsx, index.html
+  "/about": "2026-12-23", // src/views/About.tsx
+};
 
 /** Replaces exactly one match, and fails the build if the page no longer has it. */
 function swap(html, pattern, replacement, what) {
@@ -32,9 +42,9 @@ function withHead(html, { title, description, url }) {
 // --- /about
 const about = swap(
   withHead(home, {
-    title: "How Listzero works: a to-do list for minds that get overwhelmed",
+    title: "How Listzero works: a to-do list for busy minds",
     description:
-      "How Listzero works: the words quick add understands, the Today count, steps, Focus, layouts, keyboard shortcuts, where your tasks are kept, and what the site counts.",
+      "What quick add understands, how Today counts down to zero, and how steps, Focus, reminders and shared lists work. Plus shortcuts, your data and privacy.",
     url: `${SITE}/about`,
   }),
   /(<link rel="canonical" href=")[^"]*(")/,
@@ -50,13 +60,13 @@ missing = swap(missing, /\s*<link rel="canonical" href="[^"]*" \/>/, '\n    <met
 writeFileSync(new URL("404.html", dist), missing);
 
 // --- sitemap
-const today = new Date().toISOString().slice(0, 10);
 writeFileSync(
   new URL("sitemap.xml", dist),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>${SITE}/</loc><lastmod>${today}</lastmod></url>
-  <url><loc>${SITE}/about</loc><lastmod>${today}</lastmod></url>
+${Object.entries(CHANGED)
+  .map(([path, day]) => `  <url><loc>${SITE}${path}</loc><lastmod>${day}</lastmod></url>`)
+  .join("\n")}
 </urlset>
 `,
 );

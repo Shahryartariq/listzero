@@ -69,6 +69,9 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Share invites are limited to 20 an hour per person and aren't sent twice to someone still invited; changing the
   email and deleting the account are limited to 3 tries in 5 minutes.
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
+- Search results and AI tools get the facts right: `llms.txt` and the structured data now mention accounts, sync,
+  shared lists and reminders, descriptions are short enough to show in full, and the sitemap gives the date each
+  page really changed.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
 - Tasks are never lost at the limit of 5,000 tasks or 100 lists. Adding past it says so and keeps what was typed;
