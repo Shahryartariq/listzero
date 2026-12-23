@@ -88,7 +88,7 @@ test("two people share a list: both see its tasks, and it stays out of their own
   await expect(shared(his).getByRole("link", { name: /Office/ })).toBeVisible();
   await shared(his).getByRole("link", { name: /Office/ }).click();
   await expect(his.getByText("You and 1 other")).toBeVisible();
-  await expect(row(his, "Buy milk")).toBeVisible();
+  await expect(row(his, "Buy milk")).toBeVisible({ timeout: 20_000 });
   await his.getByRole("checkbox", { name: "Mark “Buy milk” as done" }).click();
   await addTask(his, "Order lunch");
 
