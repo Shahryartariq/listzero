@@ -267,6 +267,51 @@ describe("devices of one person", () => {
     await t.close();
   }, 60_000);
 
+  it("tasks keep their list when it was renamed after them and arrives on a later page", async () => {
+    const t = await testApp();
+    const sam = await person(t, "sam@a.test", "sam");
+    const laptop = device(t, sam.user, sam.session);
+    laptop.edit((d) => ({ ...d, lists: [{ id: "work", name: "Work", color: "blue", createdAt: 1 }] }));
+    laptop.add(...Array.from({ length: 2500 }, (_, i) => task(`t${i}`, { listId: "work" })));
+    await laptop.sync();
+    laptop.edit((d) => ({ ...d, lists: d.lists.map((l) => ({ ...l, name: "Office" })) }));
+    await laptop.sync();
+
+    const inWork = (d: AppData) => d.tasks.filter((x) => x.listId === "work").length;
+    const phone = device(t, sam.user, await sam.another());
+    phone.add(task("mine"));
+    expect(await phone.sync()).toMatchObject({ ok: true, sent: 1 });
+    expect(phone.data.lists.map((l) => l.name)).toEqual(["Office"]);
+    expect(inWork(phone.data)).toBe(2500);
+    expect(pendingCount(phone.io)).toBe(0);
+
+    // And nothing was taken out of the list in the account.
+    await laptop.sync();
+    expect(inWork(laptop.data)).toBe(2500);
+    expect(laptop.data.tasks).toHaveLength(2501);
+    await t.close();
+  }, 60_000);
+
+  it("a connection lost between two pages changes nothing, and the next sync starts again", async () => {
+    const t = await testApp();
+    const sam = await person(t, "sam@a.test", "sam");
+    const laptop = device(t, sam.user, sam.session);
+    laptop.add(...Array.from({ length: 2500 }, (_, i) => task(`t${i}`)));
+    await laptop.sync();
+
+    const phone = device(t, sam.user, await sam.another());
+    phone.add(task("mine"));
+    const post = phone.io.post;
+    let requests = 0;
+    phone.io.post = (body) => (++requests === 2 ? Promise.reject(new SyncFailure("offline")) : post(body));
+    expect(await phone.sync()).toMatchObject({ ok: false, reason: "offline" });
+    expect(phone.tasks).toEqual(["Task mine"]);
+
+    expect(await phone.sync()).toMatchObject({ ok: true, first: true, sent: 1, received: 2500 });
+    expect(phone.data.tasks).toHaveLength(2501);
+    await t.close();
+  }, 60_000);
+
   it("tasks with long notes and many steps go up and come down in batches that fit", async () => {
     const t = await testApp();
     const sam = await person(t, "sam@a.test", "sam");

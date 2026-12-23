@@ -95,6 +95,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Sync merges a task field by field, like shared lists: a change made offline on one device no longer undoes a
   newer change to another field on another device (renaming a task on a phone kept the laptop's tick, instead
   of bringing the task back). A task deleted on one device stays deleted.
+- Signing in on another device with a large account keeps every task in its list. Before, when the account came
+  down in more than one part, tasks could arrive before their list and drop out of it, on every device.
 
 ## 1.0.0 (2026-11-16)
 

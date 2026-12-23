@@ -787,6 +787,8 @@ test.describe("navigation", () => {
     test.skip(isPhone(page), "Shortcuts are for keyboards.");
     await seed(page, [{ title: "First", due: day(), priority: 1 }, { title: "Second", due: day() }]);
     await page.goto("/today");
+    // The page can finish loading a moment before the app is listening for keys.
+    await expect(page.getByRole("textbox", { name: "Add a task" })).toBeVisible();
     await page.keyboard.press("q");
     await expect(page.getByRole("textbox", { name: "Add a task" })).toBeFocused();
     // Typing in a field must not trigger shortcuts.
