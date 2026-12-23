@@ -31,6 +31,8 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
   const open = useOpenTask();
   const show = useShowAction();
   const today = store.today;
+  // Someone who can only view a shared list looks at its calendar: nothing to drag or add.
+  const readOnly = store.readOnly === true;
   const [month, setMonth] = useState(() => `${today.slice(0, 7)}-01`);
   const [selected, setSelected] = useState(today);
   const [over, setOver] = useState<string | null>(null);
@@ -126,6 +128,7 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
                     data-selected={day === selected}
                     data-over={day === over}
                     onDragOver={(e) => {
+                      if (readOnly) return;
                       e.preventDefault();
                       e.dataTransfer.dropEffect = "move";
                       if (over !== day) setOver(day);
@@ -136,6 +139,7 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
                     onDrop={(e) => {
                       e.preventDefault();
                       setOver(null);
+                      if (readOnly) return;
                       const task = tasks.find((t) => t.id === e.dataTransfer.getData("text/plain"));
                       if (task && task.due !== day) {
                         store.setDue([task.id], day, `Moved to ${longDay.format(fromDay(day))}.`);
@@ -163,7 +167,7 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
                             <button
                               type="button"
                               className="cal__task"
-                              draggable
+                              draggable={!readOnly}
                               data-cal-task={task.id}
                               title={task.title}
                               onDragStart={(e) => {
@@ -200,24 +204,26 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
         </div>
         <TaskRows tasks={onDay} showDay={false} />
         {onDay.length === 0 && <p className="hint cal__empty">Nothing on this day.</p>}
-        <form className="cal__add" onSubmit={addOnDay}>
-          <label className="sr-only" htmlFor="cal-add">
-            Add a task on {selectedName}
-          </label>
-          <input
-            id="cal-add"
-            className="field"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={`Add a task on ${selectedName}`}
-            autoComplete="off"
-            enterKeyHint="done"
-            maxLength={600}
-          />
-          <button type="submit" className="btn btn--quiet" disabled={!draft.trim()}>
-            Add to this day
-          </button>
-        </form>
+        {!readOnly && (
+          <form className="cal__add" onSubmit={addOnDay}>
+            <label className="sr-only" htmlFor="cal-add">
+              Add a task on {selectedName}
+            </label>
+            <input
+              id="cal-add"
+              className="field"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={`Add a task on ${selectedName}`}
+              autoComplete="off"
+              enterKeyHint="done"
+              maxLength={600}
+            />
+            <button type="submit" className="btn btn--quiet" disabled={!draft.trim()}>
+              Add to this day
+            </button>
+          </form>
+        )}
       </section>
 
       {undated.length > 0 && (

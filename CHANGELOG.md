@@ -71,6 +71,11 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   email and deleting the account are limited to 3 tries in 5 minutes.
 - Undo in a shared list takes back only what you did. It no longer removes tasks others added meanwhile, or reverts
   their changes.
+- Shared lists: the link in an invite email leads to the list after signing in, not to Today; a list opened without a
+  connection shows the copy kept on the device, and says when it is out of date or has changes waiting; people who can
+  only view have nothing to press in the table and the calendar either; and finished tasks can be found under the
+  list ("Show finished"), brought back or cleared.
+- Emptying the username on the Account page says that it can't be removed, instead of "Saved."
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - Search results and AI tools get the facts right: `llms.txt` and the structured data now mention accounts, sync,
   shared lists and reminders, descriptions are short enough to show in full, and the sitemap gives the date each

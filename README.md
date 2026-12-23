@@ -132,12 +132,13 @@ device you sign in on, and you can share lists with other people.
     person can edit or only view; the owner can change roles, remove people, hand the list on, or delete it for
     everyone. Opening a link asks you to sign in, then adds you to the list, so the owner always sees who is in.
   - **Start** means "I'm on it": the others see "Abdullah is on it", and anyone who can edit can still tick it off.
-    Finished tasks show who finished them. Someone else's task can be taken over, after a question.
+    Finished tasks show who finished them, and stay under **Show finished** in the list, where anyone who can edit
+    can bring them back or clear them. Someone else's task can be taken over, after a question.
   - People who can only view get the list as text, with nothing to press.
   - Shared tasks stay in their list: never in your Today, Upcoming, Board, Focus queue or backups. Search finds them,
     and Focus works on one at a time.
   - Changes show for the others within about ten seconds while the list is open (no websockets: the app asks while
-    the list is on screen and when you come back to it). Edits made offline wait and go out later; when two people
+    the list is on screen and when you come back to it). Edits made offline wait and go out later, and the list says so; when two people
     change the same task, each field keeps its latest change.
   - Up to 10 people per list and 50 shared lists per person. Deleting your account deletes the shared lists you
     own, and says which before it does.

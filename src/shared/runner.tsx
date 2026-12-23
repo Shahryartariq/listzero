@@ -9,6 +9,7 @@
 import { useEffect } from "react";
 import { authClient } from "../account/client";
 import { SEND_CHARS, upTo } from "../lib/batch";
+import { useStore } from "../state/store-context";
 import {
   applyReply,
   forgetSpace,
@@ -40,11 +41,19 @@ export function SharedRunner() {
   const userId = session.data?.user.id ?? null;
   const known = !session.isPending && !session.error;
   const pending = session.isPending;
+  // Until the server has said who is signed in (and offline it can't), it is the account whose own
+  // tasks are on screen: its shared lists open from the copy kept here.
+  const { workspace } = useStore();
+  const presumed = userId ?? (workspace.kind === "account" ? workspace.userId : null);
+  const unreachable = Boolean(session.error) && !session.data;
 
   // Follow the session: this account's shared lists, or none.
   useEffect(() => {
-    if (!known) return;
     const current = readSpace();
+    if (!known) {
+      if (presumed && current?.userId !== presumed) setSpace(loadSpace(presumed));
+      return;
+    }
     if (!userId) {
       if (current) {
         forgetSpace(current.userId);
@@ -53,7 +62,12 @@ export function SharedRunner() {
       return;
     }
     if (current?.userId !== userId) setSpace(loadSpace(userId));
-  }, [known, userId]);
+  }, [known, userId, presumed]);
+
+  // Nothing is sent until the session check works again, so say so.
+  useEffect(() => {
+    if (unreachable) setSharedStatus(navigator.onLine === false ? "offline" : "error");
+  }, [unreachable]);
 
   // Pages showing a shared list wait for this, then show it or say why they can't.
   useEffect(() => {

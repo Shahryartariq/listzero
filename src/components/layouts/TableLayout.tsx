@@ -2,6 +2,7 @@ import { describeDay, describeMinutes, describeTime } from "../../lib/dates";
 import type { Sort } from "../../lib/display";
 import { nextStep } from "../../lib/store";
 import { PRIORITY_LABEL, type Task } from "../../lib/types";
+import { nameOf, onItLabel, useSpace } from "../../shared/space";
 import { useStore } from "../../state/store-context";
 import { useOpenTask } from "../../state/useOpenTask";
 import { Zero } from "../TaskRow";
@@ -29,6 +30,7 @@ interface TableLayoutProps {
 export function TableLayout({ tasks, sort, onSort }: TableLayoutProps) {
   const store = useStore();
   const open = useOpenTask();
+  const space = useSpace();
   // A column that would say "None" on every row says nothing, so it is left out.
   const shown = new Set<Column>(["task", "day"]);
   if (tasks.some((t) => t.priority > 0)) shown.add("priority");
@@ -76,6 +78,7 @@ export function TableLayout({ tasks, sort, onSort }: TableLayoutProps) {
                     priority={task.priority}
                     label={`Mark “${task.title}” as done`}
                     onToggle={() => store.toggleTask(task.id)}
+                    disabled={store.readOnly}
                   />
                 </td>
                 <th scope="row">
@@ -83,7 +86,11 @@ export function TableLayout({ tasks, sort, onSort }: TableLayoutProps) {
                     <span className="row__title">{task.title}</span>
                     {(task.doing || next) && (
                       <span className="row__meta">
-                        {task.doing && <span className="meta meta--doing">Doing</span>}
+                        {task.doing && (
+                          <span className="meta meta--doing">
+                            {task.doingBy ? onItLabel(nameOf(space, task.doingBy)) : "Doing"}
+                          </span>
+                        )}
                         {next && <span className="meta meta--next">Next: {next}</span>}
                       </span>
                     )}

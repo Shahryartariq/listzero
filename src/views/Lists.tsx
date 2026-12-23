@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { ShareOwnList } from "../shared/ShareOwnList";
+import { SharedDone } from "../shared/SharedDone";
+import { SharedNote } from "../shared/SharedNote";
 import { SharedTools } from "../shared/SharedTools";
 import type { SharedList } from "../shared/space";
 import { useNavigate, useParams } from "react-router";
@@ -176,6 +178,7 @@ export function ListView({ listId: given, shared }: { listId?: string; shared?: 
           )}
         </div>
       </header>
+      {shared && <SharedNote listId={list.id} />}
       {canAdd && <QuickAdd defaults={{ listId: list.id }} staysHere={(t) => t.listId === list.id} />}
       <FilterNote view={viewKey} shown={tasks.length} total={all.length} />
       {display.layout === "list" ? (
@@ -207,6 +210,7 @@ export function ListView({ listId: given, shared }: { listId?: string; shared?: 
           )}
         </div>
       )}
+      {shared && <SharedDone />}
       {editing && !shared && (
         <ListSheet
           list={list}
