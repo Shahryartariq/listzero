@@ -8,9 +8,11 @@ import { downloadText } from "../lib/download";
 import { lazyView } from "../lib/lazyView";
 import { inboxView, todayView } from "../lib/store";
 import { useStore } from "../state/store-context";
+import { useInBrowser } from "../state/useInBrowser";
 import { TABLET, useMedia } from "../state/useMedia";
 import { useSeo } from "../state/useSeo";
 import { useTheme } from "../state/useTheme";
+import { useTopOfPage } from "../state/useTopOfPage";
 import { AppearanceSheet } from "./Appearance";
 import { Icon, type IconName } from "./Icon";
 import { ListSheet } from "./ListSheet";
@@ -58,7 +60,9 @@ export function NavItems({
   compact?: boolean;
 }) {
   const store = useStore();
-  const accounts = useAccountConfig()?.accounts === true;
+  // Who is signed in is only known in the browser, so the build leaves the account's entry out.
+  const inBrowser = useInBrowser();
+  const accounts = useAccountConfig()?.accounts === true && inBrowser;
   const today = todayView(store.data, store.today);
   const counts: Record<string, number> = {
     "/inbox": inboxView(store.data).length,
@@ -124,7 +128,7 @@ export function NavItems({
             </NavLink>
           ))}
           {store.data.lists.length === 0 && (
-            <p className="hint side__empty" style={{ padding: "0.25rem 0.6rem" }}>
+            <p className="hint side__empty">
               Lists group tasks, like Work or Home.
             </p>
           )}
@@ -282,12 +286,7 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [navigate]);
 
-  // Each view starts at the top, and screen readers hear where they are.
-  // (A link to a section, like /about#privacy, is left for that page to scroll to.)
-  const toSection = location.hash.length > 1;
-  useEffect(() => {
-    if (!toSection) window.scrollTo(0, 0);
-  }, [location.pathname, toSection]);
+  useTopOfPage();
 
   return (
     <SelectionProvider>

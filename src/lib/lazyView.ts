@@ -1,4 +1,4 @@
-import { lazy, type ComponentType } from "react";
+import { createElement, lazy, useState, type ComponentType } from "react";
 
 const RELOADED_AT = "listzero:reloaded-at";
 
@@ -30,4 +30,22 @@ export function lazyView<Props>(load: () => Promise<ComponentType<Props>>) {
       },
     ),
   );
+}
+
+/**
+ * A lazyView that can also be fetched ahead with `preload()`. Once that is done it shows at once, with
+ * no empty moment first, so a page that arrived with its text keeps it while the app starts.
+ */
+export function preloadableView<Props extends object>(load: () => Promise<ComponentType<Props>>) {
+  let ready: ComponentType<Props> | null = null;
+  const Lazy = lazyView(load) as unknown as ComponentType<Props>;
+  function View(props: Props) {
+    // Decided once: changing the component later would restart the page.
+    const [Now] = useState(() => ready ?? Lazy);
+    return createElement(Now, props);
+  }
+  View.preload = async () => {
+    ready = await load();
+  };
+  return View;
 }

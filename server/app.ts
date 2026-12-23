@@ -18,7 +18,7 @@ import { isPasswordCompromised } from "better-auth/plugins";
 import { AdminError, checkRoles, mayAdmin, overview, people, personDetails, touch } from "./admin";
 import { createAuth, type Database } from "./auth";
 import { shareInvite, type Mailer } from "./email";
-import type { ServerConfig } from "./env";
+import { publicConfig as publicConfigOf, type ServerConfig } from "./env";
 import {
   changeMember,
   claimInvites,
@@ -46,18 +46,6 @@ export interface AppDeps {
   background?: (promise: Promise<unknown>) => void;
   /** Sends reminders to closed apps; set when the server has its push keys. */
   push?: PushSender;
-}
-
-/** What the browser needs to know before it shows any sign-in button. */
-export interface PublicConfig {
-  accounts: boolean;
-  google: boolean;
-  /** New accounts must confirm their email before signing in. */
-  emailVerification: boolean;
-  /** Password reset and "delete by email" need a way to send mail. */
-  email: boolean;
-  /** The public key devices subscribe with, when reminders can reach a closed app. */
-  push: string | null;
 }
 
 const MAX_BODY = 2 * 1024 * 1024;
@@ -90,13 +78,8 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
   const { config, db } = deps;
   const auth = config && db ? createAuth({ db, config, mailer: deps.mailer ?? (async () => undefined), background: deps.background }) : null;
 
-  const publicConfig: PublicConfig = {
-    accounts: auth !== null,
-    google: Boolean(auth && config?.google),
-    emailVerification: Boolean(auth && config?.verificationRequired),
-    email: Boolean(auth && config?.emailDelivery),
-    push: auth && config?.push && deps.push ? config.push.publicKey : null,
-  };
+  const offered = publicConfigOf(auth ? config : null);
+  const publicConfig = { ...offered, push: deps.push ? offered.push : null };
 
   /** The clock's secret, compared in constant time (as hashes, so the lengths match too). */
   const clockMayRun = (request: Request): boolean => {

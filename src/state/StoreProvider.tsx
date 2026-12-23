@@ -9,6 +9,7 @@ import { LIST_COLORS, MAX_LISTS, MAX_TASKS, type AppData, type ListColor, type S
 import { StoreContext, type AddDefaults, type Store, type Toast, type ToastAction } from "./store-context";
 import {
   ACTIVE_KEY,
+  GUEST,
   checkAccountCopy,
   keyOf,
   parseAccount,
@@ -59,6 +60,8 @@ const attemptRead = (storage: Storage | null, key: string): string | null => {
 export function StoreProvider({ children }: { children: ReactNode }) {
   const storage = useMemo(() => safeStorage(), []);
   const initial = useMemo(() => {
+    // While the build makes a page's text there is no browser, and nothing to warn about.
+    if (typeof window === "undefined") return { ...load(null), persistent: true, workspace: GUEST };
     const loaded = load(storage);
     if (loaded.damaged && storage) {
       // Keep whatever was there before the first save replaces it.

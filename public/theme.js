@@ -14,9 +14,14 @@
   var palette = "chalk";
   var large = false;
   var narrowSide = false;
+  var returning = false;
   try {
     var saved = JSON.parse(localStorage.getItem("listzero:v1") || "null");
     var s = saved && saved.settings;
+    var has = function (list) {
+      return Array.isArray(list) && list.length > 0;
+    };
+    returning = !!localStorage.getItem("listzero:active") || has(saved && saved.tasks) || has(saved && saved.lists);
     if (s) {
       if (s.theme === "light" || s.theme === "dark") choice = s.theme;
       if (Object.prototype.hasOwnProperty.call(PAPER, s.palette)) palette = s.palette;
@@ -35,6 +40,15 @@
   // A tablet starts with it narrow too (TABLET in src/state/useMedia.ts).
   if (narrowSide || window.matchMedia("(min-width: 48.0625rem) and (max-width: 64rem)").matches) {
     root.dataset.sidebar = "collapsed";
+  }
+  // The front page and "How it works" arrive with their text, written for a first visit. Someone signed in
+  // is sent on to Today, and someone with tasks sees them named, so for them the page waits for the app
+  // (src/App.tsx removes this). If the app never starts, the text shows after all.
+  if (returning && /^\/(about)?$/.test(location.pathname)) {
+    root.dataset.returning = "true";
+    setTimeout(function () {
+      delete root.dataset.returning;
+    }, 4000);
   }
   var meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", PAPER[palette][dark ? 1 : 0]);

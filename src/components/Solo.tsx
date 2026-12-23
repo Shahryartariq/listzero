@@ -9,6 +9,7 @@ import { countScreen } from "../lib/analytics";
 import { useStore } from "../state/store-context";
 import { useSeo } from "../state/useSeo";
 import { useTheme } from "../state/useTheme";
+import { useTopOfPage } from "../state/useTopOfPage";
 import { ScreenBoundary } from "./ScreenBoundary";
 
 export function Solo() {
@@ -23,10 +24,7 @@ export function Solo() {
     countScreen(location.pathname, counting);
   }, [location.pathname, counting]);
 
-  const toSection = location.hash.length > 1;
-  useEffect(() => {
-    if (!toSection) window.scrollTo(0, 0);
-  }, [location.pathname, toSection]);
+  useTopOfPage();
 
   const home = location.pathname === "/";
   const signedIn = store.workspace.kind === "account";

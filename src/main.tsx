@@ -1,14 +1,23 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./App";
+import { About, App } from "./App";
+import { keepPlaceOnArrival } from "./state/useTopOfPage";
 import "./styles/themes.css";
 import "./styles/app.css";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = document.getElementById("root")!;
+const start = () =>
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+
+// The front page and "How it works" arrive with their text in the HTML (scripts/pages.mjs). The app draws
+// the same page over it, rather than adopting it: dates, saved tasks and sign-in differ per visitor.
+if (root.hasChildNodes()) keepPlaceOnArrival();
+if (root.hasChildNodes() && window.location.pathname === "/about") About.preload().then(start, start);
+else start();
 
 // Once the first screen is up and the browser is idle, fetch the parts that load on demand,
 // so opening them later is instant and works offline even before the service worker has cached them.

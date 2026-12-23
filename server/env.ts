@@ -124,6 +124,29 @@ export function readConfig(env: Env, options: { emailOutbox?: boolean } = {}): C
   };
 }
 
+/** What the browser needs to know before it shows any sign-in button. */
+export interface PublicConfig {
+  accounts: boolean;
+  google: boolean;
+  /** New accounts must confirm their email before signing in. */
+  emailVerification: boolean;
+  /** Password reset and "delete by email" need a way to send mail. */
+  email: boolean;
+  /** The public key devices subscribe with, when reminders can reach a closed app. */
+  push: string | null;
+}
+
+/** What a server with these settings offers. The build asks too, to write pages that say what is true (src/pages.tsx). */
+export function publicConfig(config: ServerConfig | null): PublicConfig {
+  return {
+    accounts: config !== null,
+    google: Boolean(config?.google),
+    emailVerification: Boolean(config?.verificationRequired),
+    email: Boolean(config?.emailDelivery),
+    push: config?.push?.publicKey ?? null,
+  };
+}
+
 /**
  * The key pair reminders are sent with, made once with `npx web-push generate-vapid-keys`. Both
  * halves are URL-safe base64: the public key is 65 bytes, the private one 32.

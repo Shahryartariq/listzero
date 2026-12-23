@@ -43,6 +43,87 @@ test.describe("search engines", () => {
     }
   });
 
+  test("the public pages can be read without any script", async ({ browser, request }) => {
+    const said: Record<string, string[]> = {
+      "/": ["Get today to zero.", "Type it the way you would say it.", "Start as a guest"],
+      "/about": ["How Listzero works", "Type a task the way you would say it and press Enter.", "It never sends your task names"],
+    };
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    for (const [path, words] of Object.entries(said)) {
+      const html = await (await request.get(path)).text();
+      for (const text of words) expect(html, path).toContain(text);
+      expect(html, path).toContain("Listzero needs JavaScript");
+      await page.goto(path);
+      await expect(page.locator("h1")).toHaveCount(1);
+      await expect(page.locator("h1")).toHaveText(words[0] ?? "");
+      await expect(page.locator("h1")).toBeVisible();
+    }
+    // The build's own date is not the visitor's, and the app's screens stay empty.
+    expect(await (await request.get("/")).text()).toMatch(/<p class="subtitle">\s*(&nbsp;|\u00a0)\s*<\/p>/);
+    for (const path of ["/today", "/nope"]) expect(await (await request.get(path)).text()).toContain('<div id="root"></div>');
+    await context.close();
+  });
+
+  for (const path of ["/", "/about"]) {
+    test(`${path} keeps its text and its place while the app starts`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+      // On a real site the build and the server agree on whether there are accounts; here only the server has them.
+      const accounts = /data-accounts="([^"]+)"/.exec(await (await page.request.get(path)).text())?.[1] ?? "";
+      await page.route("**/api/config", (route) =>
+        route.fulfill({ contentType: "application/json", body: accounts.replaceAll("&quot;", '"') }),
+      );
+      // The app's code waits, so there is a moment with only the page's own text.
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route("**/assets/*.js", async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.addInitScript(() => {
+        const seen = window as unknown as { __blank: number };
+        seen.__blank = 0;
+        // Every frame from the first text on must have a heading.
+        let started = false;
+        const look = () => {
+          const there = document.querySelector("#root h1") !== null;
+          started ||= there;
+          if (started && !there) seen.__blank += 1;
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      });
+      await page.goto(path, { waitUntil: "commit" });
+      await expect(page.locator("h1")).toBeVisible();
+      const before = await page.locator("h1").boundingBox();
+      await page.evaluate(() => window.scrollTo(0, 120));
+      const top = await page.evaluate(() => window.scrollY);
+      release();
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
+      await page.waitForTimeout(300);
+      expect(await page.evaluate(() => window.scrollY)).toBe(top);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      expect(await page.locator("h1").boundingBox()).toEqual(before);
+      expect(await page.evaluate(() => (window as unknown as { __blank: number }).__blank)).toBe(0);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("someone with tasks here never sees the text written for a first visit", async ({ page }) => {
+    await seed(page, [{ title: "One" }]);
+    await page.route("**/assets/*.js", (route) => route.abort());
+    await page.goto("/");
+    await expect(page.locator("h1")).toBeAttached();
+    await expect(page.locator("h1")).toBeHidden();
+    // If the app can't start at all, the page shows rather than staying blank.
+    await expect(page.locator("h1")).toBeVisible();
+
+    await page.unroute("**/assets/*.js");
+    await page.reload();
+    await expect(page.getByRole("link", { name: "Continue as a guest" })).toBeVisible();
+  });
+
   test("once there are tasks, the tab says what is left", async ({ page }) => {
     await seed(page, [{ title: "One", due: day() }]);
     await page.goto("/today");
