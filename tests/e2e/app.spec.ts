@@ -624,6 +624,8 @@ test.describe("search", () => {
     await expect(page.locator("[data-task]")).toHaveCount(2);
     await expect(page).toHaveURL(/\?q=invoice$/);
     await input.fill("october");
+    // The list follows the typing a moment later.
+    await expect(page.locator("[data-task]")).toHaveCount(1);
     await expect(page.locator("[data-task]")).toHaveText(/Send invoice/);
     await input.fill("zzz");
     await expect(page.getByText("0 tasks found.")).toBeVisible();
