@@ -72,6 +72,7 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Search results and AI tools get the facts right: `llms.txt` and the structured data now mention accounts, sync,
   shared lists and reminders, descriptions are short enough to show in full, and the sitemap gives the date each
   page really changed.
+- Search engines are told not to list the app's own screens before any script runs, not only after.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
 - Tasks are never lost at the limit of 5,000 tasks or 100 lists. Adding past it says so and keeps what was typed;

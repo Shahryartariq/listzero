@@ -1,12 +1,13 @@
 /// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { VitePWA } from "vite-plugin-pwa";
 
 // `npm run preview` serves with the same security headers as production (vercel.json),
 // so the browser tests run under the real Content-Security-Policy.
 const vercel = JSON.parse(readFileSync(new URL("./vercel.json", import.meta.url), "utf8")) as {
+  rewrites: { source: string; destination: string }[];
   headers: { source: string; headers: { key: string; value: string }[] }[];
 };
 const securityHeaders = Object.fromEntries(
@@ -15,19 +16,27 @@ const securityHeaders = Object.fromEntries(
     .map((h) => [h.key, h.value]),
 );
 
-// The headers vercel.json sets on some addresses only (the admin pages' "don't index this"), so the
-// preview, and the browser tests, see them too.
-function pathHeaders(): Plugin {
+// What vercel.json does for some addresses only: its headers (the admin pages' "don't index this") and
+// which HTML file each address gets. The preview, and the browser tests, then see what production serves.
+function hostingRules(): Plugin {
   const rules = vercel.headers
     .filter((h) => h.source !== "/(.*)")
     .map((h) => ({ match: new RegExp(`^${h.source}$`), headers: h.headers }));
+  const pages = vercel.rewrites
+    .filter((r) => r.destination.endsWith(".html"))
+    .map((r) => ({ match: new RegExp(`^${r.source.replace(/:\w+/g, "[^/]+")}$`), file: r.destination }));
+  const isFile = (path: string) => path === "/" || statSync(new URL(`./dist${path}`, import.meta.url), { throwIfNoEntry: false })?.isFile() === true;
   return {
-    name: "listzero:path-headers",
+    name: "listzero:hosting-rules",
     configurePreviewServer(server) {
       server.middlewares.use((req, res, next) => {
-        const path = (req.url ?? "/").split("?")[0] ?? "/";
+        const [path = "/", query] = (req.url ?? "/").split("?");
         for (const rule of rules) {
           if (rule.match.test(path)) for (const h of rule.headers) res.setHeader(h.key, h.value);
+        }
+        if (!path.startsWith("/api/") && !isFile(path)) {
+          const file = pages.find((p) => p.match.test(path))?.file ?? "/404.html";
+          req.url = query === undefined ? file : `${file}?${query}`;
         }
         next();
       });
@@ -51,6 +60,29 @@ function inlineThemeScript(): Plugin {
   };
 }
 
+// The app's own screens (Today, Inbox, sign-in…) get dist/app.html: the same app, marked "don't index
+// this" and without the front page's canonical address, before any script runs. It is made during the
+// build, not after it, so the service worker keeps it for opening the app offline.
+function appShell(): Plugin {
+  const canonical = /<link rel="canonical" href="[^"]*" \/>/;
+  return {
+    name: "listzero:app-shell",
+    apply: "build",
+    enforce: "post",
+    generateBundle(_options, bundle) {
+      const page = bundle["index.html"];
+      if (page?.type !== "asset") throw new Error("the build no longer makes index.html the way app.html expects");
+      const html = String(page.source);
+      if (!canonical.test(html)) throw new Error("index.html no longer has the canonical link app.html replaces");
+      this.emitFile({
+        type: "asset",
+        fileName: "app.html",
+        source: html.replace(canonical, '<meta name="robots" content="noindex, follow" />'),
+      });
+    },
+  };
+}
+
 const apiProxy = { target: "http://localhost:8787", changeOrigin: false };
 
 export default defineConfig({
@@ -62,7 +94,8 @@ export default defineConfig({
   plugins: [
     react(),
     inlineThemeScript(),
-    pathHeaders(),
+    appShell(),
+    hostingRules(),
     VitePWA({
       registerType: "autoUpdate",
       // Registered from src/main.tsx after the page has loaded, so it is not render-blocking.
@@ -111,7 +144,7 @@ export default defineConfig({
         clientsClaim: true,
         // The admin panel is for one person: everyone else's phone doesn't keep its code.
         globIgnores: ["**/og.png", "**/*-latin-ext-*.woff2", "**/theme.js", "**/google*.html", "**/Admin-*.js"],
-        navigateFallback: "/index.html",
+        navigateFallback: "/app.html",
         // Reminders: push and notification clicks (public/sw-push.js).
         importScripts: ["/sw-push.js"],
         // Real files (robots.txt, sitemap.xml, llms.txt, .well-known/…) are not app screens.

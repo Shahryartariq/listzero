@@ -87,6 +87,14 @@ describe("hosting rules", () => {
     }
     expect(vercel.trailingSlash).toBe(false);
   });
+
+  it("gives only How it works its own page; the app's screens get the one marked noindex", () => {
+    const pages = vercel.rewrites.filter((r) => r.destination.endsWith(".html"));
+    for (const page of pages) {
+      expect(page.destination, page.source).toBe(page.source === "/about" ? "/about/index.html" : "/app.html");
+    }
+    expect(read("vite.config.ts")).toContain('navigateFallback: "/app.html"');
+  });
 });
 
 describe("page head", () => {

@@ -20,7 +20,8 @@ function head<T extends HTMLElement>(selector: string, create: () => T): T {
  * Tells search engines which screens are pages and which are just the app.
  * The front page and "How it works" are indexed; a visitor's Today, Inbox, Settings and the rest
  * are empty to a crawler, so they are marked noindex and carry no canonical address. The admin pages
- * also ask not to be followed or kept (vercel.json sends the same as a header).
+ * also ask not to be followed or kept (vercel.json sends the same as a header). The HTML already says all
+ * this before the app starts (app.html, made in vite.config.ts); this keeps it true while moving around.
  */
 export function useSeo(pathname: string) {
   useEffect(() => {

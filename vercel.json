@@ -11,23 +11,23 @@
     },
     {
       "source": "/(today|inbox|upcoming|board|done|focus|plan|search|settings|menu|share|sign-in|sign-up|verify-email|forgot-password|reset-password|two-factor|account|admin)",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/admin/login",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/list/:id",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/shared/:id",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/join/:token",
-      "destination": "/index.html"
+      "destination": "/app.html"
     },
     {
       "source": "/about",
