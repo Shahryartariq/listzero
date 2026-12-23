@@ -199,5 +199,10 @@ test.describe("offline", () => {
     await page.getByRole("button", { name: "Add", exact: true }).click();
     await page.reload();
     await expect(page.locator("[data-task]", { hasText: "Written offline" })).toBeVisible();
+    // The front page and How it works open too.
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Get today to zero.");
+    await page.goto("/about");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("How Listzero works");
   });
 });

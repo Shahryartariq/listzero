@@ -1,13 +1,13 @@
-// Runs after `vite build`. A single-page app has one HTML file, so every address would share the
-// home page's title, description and canonical link, and unknown addresses would answer "200 OK".
-// This writes the few extra files that fix that:
+// Runs after `vite build`, which makes two HTML files: index.html for the front page, and app.html for
+// the app's own screens (see appShell in vite.config.ts). This writes the other files a site needs:
 //   dist/about/index.html  the same app, with "How it works" in the head
-//   dist/404.html          the same app, served by the host with a real 404 status
+//   dist/404.html          app.html with its own title, served by the host with a real 404 status
 //   dist/sitemap.xml       with the date each page last changed
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dist = new URL("../dist/", import.meta.url);
 const home = readFileSync(new URL("index.html", dist), "utf8");
+const app = readFileSync(new URL("app.html", dist), "utf8");
 const SITE = "https://listzero.vercel.app";
 
 /**
@@ -55,8 +55,7 @@ mkdirSync(new URL("about/", dist), { recursive: true });
 writeFileSync(new URL("about/index.html", dist), about);
 
 // --- 404
-let missing = swap(home, /<title>[^<]*<\/title>/, "<title>Page not found | Listzero</title>", "<title>");
-missing = swap(missing, /\s*<link rel="canonical" href="[^"]*" \/>/, '\n    <meta name="robots" content="noindex" />', "canonical");
+const missing = swap(app, /<title>[^<]*<\/title>/, "<title>Page not found | Listzero</title>", "<title>");
 writeFileSync(new URL("404.html", dist), missing);
 
 // --- sitemap

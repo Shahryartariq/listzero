@@ -28,6 +28,21 @@ test.describe("search engines", () => {
     }
   });
 
+  test("the HTML says the same before any script runs", async ({ request }) => {
+    const raw = async (path: string) => (await request.get(path)).text();
+    const front = await raw("/");
+    expect(front).toContain(`<link rel="canonical" href="${SITE}/" />`);
+    expect(front).not.toContain('name="robots"');
+    expect(await raw("/about")).toContain(`<link rel="canonical" href="${SITE}/about" />`);
+    for (const path of ["/today", "/today?task=x", "/sign-in", "/list/x", "/join/secret", "/admin/login"]) {
+      const html = await raw(path);
+      expect(html, path).toContain('<meta name="robots" content="noindex, follow" />');
+      expect(html, path).not.toContain('rel="canonical"');
+      // A shared link still gets a preview card.
+      expect(html, path).toContain('property="og:image"');
+    }
+  });
+
   test("once there are tasks, the tab says what is left", async ({ page }) => {
     await seed(page, [{ title: "One", due: day() }]);
     await page.goto("/today");
@@ -35,8 +50,7 @@ test.describe("search engines", () => {
   });
 
   test("How it works has its own head before any script runs", async ({ request }) => {
-    // The host serves this file at /about (vercel.json); the local preview only knows it by its file name.
-    const html = await (await request.get("/about/index.html")).text();
+    const html = await (await request.get("/about")).text();
     expect(html).toContain("<title>How Listzero works: a to-do list for busy minds</title>");
     expect(html).toContain(`<link rel="canonical" href="${SITE}/about" />`);
     expect(html).toContain(`<meta property="og:url" content="${SITE}/about" />`);
@@ -46,7 +60,7 @@ test.describe("search engines", () => {
   test("the not-found page, sitemap and other crawler files are real files", async ({ request }) => {
     const missing = await (await request.get("/404.html")).text();
     expect(missing).toContain("<title>Page not found | Listzero</title>");
-    expect(missing).toContain('<meta name="robots" content="noindex" />');
+    expect(missing).toContain('<meta name="robots" content="noindex, follow" />');
     expect(missing).not.toContain('rel="canonical"');
 
     const sitemap = await (await request.get("/sitemap.xml")).text();
