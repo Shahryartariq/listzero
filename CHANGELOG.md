@@ -64,6 +64,7 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Faster with a long history: ticking and typing take about half the time with 1,500 tasks, and Search and Done
   show 100 tasks at a time with "Show more".
 - Opening the app syncs once instead of twice.
+- A half-copied emoji or a hidden null character in a task no longer stops the whole account from syncing.
 - Join links say what is wrong: sign in, already signed in, offline (with Try again), or a link that no longer
   works.
 - Share invites are limited to 20 an hour per person and aren't sent twice to someone still invited; changing the

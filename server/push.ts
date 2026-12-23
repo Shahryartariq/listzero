@@ -10,6 +10,7 @@
  */
 import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
 import { LATE_MS, REMIND_CHOICES, reminderText } from "../src/lib/reminders";
+import { clip } from "../src/lib/text";
 import type { Database } from "./auth";
 import { pushSubscription, reminderSent, session, syncItem } from "./schema";
 
@@ -191,7 +192,7 @@ export async function sendDueReminders(
     if (claimed.length === 0) continue;
     for (const row of group) {
       const message: PushMessage = {
-        title: (row.title ?? "A task").slice(0, 120),
+        title: clip(row.title ?? "A task", 120),
         body: reminderText(row.time, row.beforeMinutes),
         tag: `task:${row.taskId}:${row.occurrence}`,
         url: `/today?task=${encodeURIComponent(row.taskId)}`,

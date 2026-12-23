@@ -3,6 +3,7 @@
 import { isDay, isTime } from "./dates";
 import { readDisplays } from "./display";
 import { REMIND_CHOICES } from "./reminders";
+import { clip } from "./text";
 import {
   DEFAULT_SETTINGS,
   LIST_COLORS,
@@ -32,7 +33,7 @@ const REPEATS: Repeat[] = ["daily", "weekdays", "weekly", "monthly", "yearly"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function text(v: unknown, max: number): string {
-  return typeof v === "string" ? v.slice(0, max) : "";
+  return typeof v === "string" ? clip(v, max) : "";
 }
 
 function id(v: unknown): string | null {

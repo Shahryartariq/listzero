@@ -17,6 +17,7 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { MAX_TASKS, readTask } from "../src/lib/backup";
+import { clip } from "../src/lib/text";
 import { REPLY_CHARS, upTo } from "../src/lib/batch";
 import { LIST_COLORS, type ListColor, type Task } from "../src/lib/types";
 import type { Database } from "./auth";
@@ -59,7 +60,7 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const newToken = () => randomBytes(16).toString("base64url");
 const isRole = (v: unknown): v is "edit" | "view" => v === "edit" || v === "view";
 const readName = (v: unknown) => {
-  const name = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, MAX_NAME) : "";
+  const name = typeof v === "string" ? clip(v.replace(/\s+/g, " ").trim(), MAX_NAME).trim() : "";
   if (!name) throw bad("Give the list a name");
   return name;
 };

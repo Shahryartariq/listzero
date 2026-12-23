@@ -7,6 +7,7 @@ import { DEFAULT_DISPLAY, placeTask } from "../lib/display";
 import { newId } from "../lib/id";
 import { parseTask, type TokenKind } from "../lib/parse";
 import { reducer, type Action } from "../lib/store";
+import { clip } from "../lib/text";
 import type { AppData, Task } from "../lib/types";
 import type { AddDefaults, Store } from "../state/store-context";
 import { asTaskList, callShared, readSpace, requestSharedSync, setSpace, type SharedList } from "./space";
@@ -113,7 +114,7 @@ export function sharedStore(personal: Store, list: SharedList): Store {
         if (!parsed.title) return;
         created.push({
           id: newId(),
-          title: parsed.title.slice(0, 300),
+          title: clip(parsed.title, 300),
           notes: "",
           listId,
           due: parsed.due ?? defaults.due ?? null,

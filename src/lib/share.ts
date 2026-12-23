@@ -1,4 +1,5 @@
 import { MAX_NOTES } from "./backup";
+import { clip } from "./text";
 
 /** What another app shared with Listzero (Web Share Target), as a task's name and notes. */
 export interface Shared {
@@ -35,5 +36,5 @@ export function fromShare(title: string | null, text: string | null, url: string
     name = `${name.slice(0, name.lastIndexOf(" ", 100) > 40 ? name.lastIndexOf(" ", 100) : 100).trim()}…`;
   }
   if (link && name !== link) notes.push(link);
-  return { title: name.slice(0, 300), notes: notes.join("\n").slice(0, MAX_NOTES) };
+  return { title: clip(name, 300), notes: clip(notes.join("\n"), MAX_NOTES) };
 }

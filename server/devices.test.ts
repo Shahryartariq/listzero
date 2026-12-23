@@ -312,6 +312,22 @@ describe("devices of one person", () => {
     await t.close();
   }, 60_000);
 
+  it("half an emoji or a null character in one task does not stop the rest", async () => {
+    const t = await testApp();
+    const sam = await person(t, "sam@a.test", "sam");
+    const phone = device(t, sam.user, sam.session);
+    phone.add(task("a", { title: "Cut \ud83d" }), task("b", { notes: "null \0 here" }), task("c"));
+    expect((await phone.sync()).ok).toBe(true);
+    const laptop = device(t, sam.user, await sam.another());
+    expect((await laptop.sync()).ok).toBe(true);
+    expect(laptop.data.tasks.map((x) => [x.id, x.title, x.notes]).sort()).toEqual([
+      ["a", "Cut", ""],
+      ["b", "Task b", "null  here"],
+      ["c", "Task c", ""],
+    ]);
+    await t.close();
+  });
+
   it("tasks with long notes and many steps go up and come down in batches that fit", async () => {
     const t = await testApp();
     const sam = await person(t, "sam@a.test", "sam");
