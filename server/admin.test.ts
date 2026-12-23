@@ -1,8 +1,11 @@
 // @vitest-environment node
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { checkRoles, signInMethodOf } from "./admin";
 import { browser, linkFor, testApp } from "./testing";
+
+// Each test starts its own in-memory Postgres and hashes real passwords: quick on a laptop, slower on CI.
+vi.setConfig({ testTimeout: 30_000 });
 
 const PASSWORD = "correct horse battery 42";
 type T = Awaited<ReturnType<typeof testApp>>;
