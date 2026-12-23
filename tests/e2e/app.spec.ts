@@ -774,7 +774,7 @@ test.describe("navigation", () => {
   test("deep links, the 404 page and the About page work", async ({ page }) => {
     await page.goto("/about");
     await expect(page.getByRole("heading", { name: "How Listzero works" })).toBeVisible();
-    await expect(page).toHaveTitle("How it works | Listzero");
+    await expect(page).toHaveTitle("How Listzero works: a to-do list for busy minds");
     await page.goto("/nowhere/at/all");
     await expect(page.getByRole("heading", { name: "This page does not exist." })).toBeVisible();
     await page.getByRole("link", { name: "Go to Today", exact: true }).click();

@@ -200,7 +200,8 @@ device you sign in on, and you can share lists with other people.
   the same headers, so the browser tests run under the real policy. A unit test fails if the script and its hash,
   or the app's routes and the host's rewrites, drift apart. See [SECURITY.md](SECURITY.md).
 - **A single-page app that still behaves like a site.** A build step (`scripts/pages.mjs`) writes a real page head
-  for `/about`, a `404.html` so unknown addresses answer 404 instead of 200, and a dated sitemap. The app's own
+  for `/about`, a `404.html` so unknown addresses answer 404 instead of 200, and a sitemap with the
+  date each page last changed (kept by hand in the script). The app's own
   screens (Inbox, Settings and the rest) mark themselves `noindex`; only the home page and "How it works" ask to
   be indexed.
 

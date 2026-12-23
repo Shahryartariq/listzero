@@ -18,6 +18,8 @@ test.describe("search engines", () => {
     await page.goto("/about");
     await expect(robots).toHaveAttribute("content", "index, follow");
     await expect(canonical).toHaveAttribute("href", `${SITE}/about`);
+    // The same title before and after the app starts (see "has its own head" below).
+    await expect(page).toHaveTitle("How Listzero works: a to-do list for busy minds");
 
     for (const path of ["/today", "/inbox", "/upcoming", "/board", "/done", "/focus", "/search", "/settings", "/list/x", "/nope"]) {
       await page.goto(path);
@@ -35,7 +37,7 @@ test.describe("search engines", () => {
   test("How it works has its own head before any script runs", async ({ request }) => {
     // The host serves this file at /about (vercel.json); the local preview only knows it by its file name.
     const html = await (await request.get("/about/index.html")).text();
-    expect(html).toContain("<title>How Listzero works: a to-do list for minds that get overwhelmed</title>");
+    expect(html).toContain("<title>How Listzero works: a to-do list for busy minds</title>");
     expect(html).toContain(`<link rel="canonical" href="${SITE}/about" />`);
     expect(html).toContain(`<meta property="og:url" content="${SITE}/about" />`);
     expect(html).not.toContain(`content="${SITE}/" />`);

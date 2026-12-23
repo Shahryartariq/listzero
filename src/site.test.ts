@@ -16,6 +16,7 @@ const constant = (path: string, name: string) =>
 const GA_ID = constant("src/lib/analytics.ts", "GA_ID");
 const SITE_HOST = constant("src/lib/analytics.ts", "SITE_HOST");
 const SITE_TITLE = constant("src/state/usePageTitle.ts", "SITE_TITLE");
+const ABOUT_TITLE = constant("src/state/usePageTitle.ts", "ABOUT_TITLE");
 const html = read("index.html");
 const vercel = JSON.parse(read("vercel.json")) as {
   trailingSlash: boolean;
@@ -93,8 +94,18 @@ describe("page head", () => {
     expect(html).toContain(`<title>${SITE_TITLE}</title>`);
     const description = /name="description"\s+content="([^"]+)"/.exec(html)?.[1] ?? "";
     expect(description.length).toBeGreaterThan(110);
-    expect(description.length).toBeLessThan(230);
+    // Search results cut longer ones off.
+    expect(description.length).toBeLessThanOrEqual(160);
     expect(html).toContain(`<link rel="canonical" href="https://${SITE_HOST}/" />`);
+  });
+
+  it("gives How it works one title, before and after the app starts, and a short description", () => {
+    const pages = read("scripts/pages.mjs");
+    expect(pages).toContain(`title: "${ABOUT_TITLE}"`);
+    expect(ABOUT_TITLE.length).toBeLessThanOrEqual(60);
+    const description = /description:\s+"([^"]+)"/.exec(pages)?.[1] ?? "";
+    expect(description.length).toBeGreaterThan(110);
+    expect(description.length).toBeLessThanOrEqual(160);
   });
 
   it("has share-card tags that point at a real image", () => {
@@ -114,6 +125,8 @@ describe("page head", () => {
     expect(data.url).toBe(`https://${SITE_HOST}/`);
     expect(data.offers).toMatchObject({ price: "0" });
     expect(block).not.toContain("</");
+    const features = (data.featureList as string[]).join("\n");
+    for (const feature of [/account that syncs/, /shared lists/i, /reminders/i]) expect(features).toMatch(feature);
   });
 
   it("loads the theme script the way the build expects", () => {
@@ -128,6 +141,13 @@ describe("files for crawlers and researchers", () => {
     const llms = read("public/llms.txt");
     expect(llms.startsWith("# Listzero\n")).toBe(true);
     expect(llms).toContain(`https://${SITE_HOST}/about`);
+    // It says what Listzero has now, and doesn't list any of it as missing.
+    const missing = /^- Not included: (.+)$/m.exec(llms)?.[1] ?? "";
+    for (const feature of [/account/i, /sync/i, /shar(ed|ing)/i, /reminders/i]) {
+      expect(llms).toMatch(feature);
+      expect(missing).not.toMatch(feature);
+    }
+    expect(llms).not.toContain("Nothing is synced");
   });
 
   it("has a security contact that has not expired", () => {

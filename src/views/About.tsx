@@ -1,11 +1,11 @@
 import { useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { useAccountConfig } from "../account/config";
-import { usePageTitle } from "../state/usePageTitle";
+import { ABOUT_TITLE, useWholeTitle } from "../state/usePageTitle";
 
 export function About() {
   const { hash } = useLocation();
-  usePageTitle("How it works");
+  useWholeTitle(ABOUT_TITLE);
   // Whether this copy of Listzero offers accounts; the text below says only what is true here.
   const accounts = useAccountConfig()?.accounts === true;
 
