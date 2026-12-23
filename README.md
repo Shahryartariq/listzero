@@ -199,7 +199,8 @@ device you sign in on, and you can share lists with other people.
   site itself, the one inline script allowed by its hash, and the analytics hosts by name. The preview server sends
   the same headers, so the browser tests run under the real policy. A unit test fails if the script and its hash,
   or the app's routes and the host's rewrites, drift apart. See [SECURITY.md](SECURITY.md).
-- **A single-page app that still behaves like a site.** A build step (`scripts/pages.mjs`) writes a real page head
+- **A single-page app that still behaves like a site.** A build step (`scripts/pages.mjs`) writes the text of the
+  front page and "How it works" into their HTML, so they can be read before (or without) any script, a real page head
   for `/about`, a `404.html` so unknown addresses answer 404 instead of 200, and a sitemap with the
   date each page last changed (kept by hand in the script). The app's own
   screens (Inbox, Settings and the rest) are served from `app.html`, which is marked `noindex`; only the home page
@@ -270,7 +271,7 @@ Vercel's free plan can't run a job every minute, so a free outside clock calls t
 npm run lint
 npm run typecheck
 npm test           # unit tests (Vitest)
-npm run build      # type-checks, builds index.html and app.html, then writes about/index.html, 404.html and sitemap.xml
+npm run build      # type-checks, builds index.html and app.html, then writes the page text, about/index.html, 404.html and sitemap.xml
 npm run test:e2e   # browser tests (Playwright); run `npx playwright install chromium` once first
 ```
 

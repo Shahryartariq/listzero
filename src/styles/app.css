@@ -66,6 +66,11 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Someone with tasks here, or signed in: the page's ready-made text is not for them (public/theme.js). */
+:root[data-returning] #root {
+  visibility: hidden;
+}
+
 body {
   margin: 0;
   background: var(--bg);
@@ -1090,6 +1095,17 @@ textarea.field {
 .hint {
   font-size: 0.9375rem;
   color: var(--muted);
+}
+
+.side__empty {
+  padding: 0.25rem 0.6rem;
+}
+
+.noscript {
+  margin: 0;
+  padding: 0.75rem 1.25rem;
+  background: var(--surface);
+  text-align: center;
 }
 
 /* Picker: a glass pill that opens a list (components/Picker.tsx). It stands in for <select>. */

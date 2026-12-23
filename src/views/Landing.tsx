@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Link, Navigate } from "react-router";
 import { useAccountConfig } from "../account/config";
 import { Zero } from "../components/TaskRow";
+import { useInBrowser } from "../state/useInBrowser";
 import { usePageTitle } from "../state/usePageTitle";
 import { useStore } from "../state/store-context";
 
@@ -16,6 +17,8 @@ const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeri
 function Demo() {
   const [done, setDone] = useState<boolean[]>(() => DEMO.map(() => false));
   const left = done.filter((d) => !d).length;
+  // The build writes this page too, on some other day: the date waits for the browser.
+  const inBrowser = useInBrowser();
   return (
     <section className="demo" aria-label="Try it: tick off today's tasks">
       <header className="zero-head demo__head">
@@ -24,7 +27,7 @@ function Demo() {
         </p>
         <div className="zero-head__text">
           <p className="title">Today</p>
-          <p className="subtitle">{longDay.format(new Date())}</p>
+          <p className="subtitle">{inBrowser ? longDay.format(new Date()) : "\u00a0"}</p>
           <p className="demo__left" role="status">
             {left === 0 ? "Today is at zero." : `${left} to zero.`}
           </p>

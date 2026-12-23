@@ -93,6 +93,7 @@ export function useSpace(): Space | null {
       return () => listeners.delete(listener);
     },
     () => space,
+    () => null,
   );
 }
 

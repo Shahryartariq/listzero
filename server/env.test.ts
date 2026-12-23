@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { verifiedTls } from "./env";
+import { publicConfig, readConfig, verifiedTls } from "./env";
 
 describe("verifiedTls", () => {
   it("turns Neon's sslmode=require into an explicit certificate check", () => {
@@ -17,5 +17,22 @@ describe("verifiedTls", () => {
     for (const url of ["postgres://h/db", "postgres://h/db?sslmode=verify-full", "postgres://h/db?sslmode=disable"]) {
       expect(verifiedTls(url)).toBe(url);
     }
+  });
+});
+
+describe("what the browser and the build are told about accounts", () => {
+  const env = { DATABASE_URL: "postgres://h/db", BETTER_AUTH_SECRET: "s".repeat(32), BETTER_AUTH_URL: "https://x.test" };
+
+  it("says accounts are on only when the server could run them", () => {
+    expect(publicConfig(readConfig(env).config)).toMatchObject({ accounts: true, google: false, push: null });
+    for (const key of Object.keys(env)) {
+      expect(publicConfig(readConfig({ ...env, [key]: "" }).config).accounts, key).toBe(false);
+    }
+  });
+
+  it("never includes a secret", () => {
+    const told = JSON.stringify(publicConfig(readConfig({ ...env, GOOGLE_CLIENT_ID: "g-id", GOOGLE_CLIENT_SECRET: "g-secret" }).config));
+    expect(told).toContain('"google":true');
+    for (const secret of ["postgres", "ssss", "g-id", "g-secret"]) expect(told).not.toContain(secret);
   });
 });

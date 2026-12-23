@@ -42,8 +42,23 @@ function remembered(): AccountConfig | null {
   }
 }
 
-/** null until the first answer (or a remembered one) is in. */
-let current: AccountConfig | null = typeof localStorage === "undefined" ? null : remembered();
+/** What the build knew, written into a page that arrives with its text (scripts/pages.mjs). */
+function onPage(): AccountConfig | null {
+  try {
+    return read(JSON.parse(document.getElementById("root")?.dataset.accounts ?? "null"));
+  } catch {
+    return null;
+  }
+}
+
+/** null until the first answer (or a remembered one, or the page's own) is in. */
+let current: AccountConfig | null = typeof document === "undefined" ? null : (remembered() ?? onPage());
+
+/** For the build only: the answer to use while a page's text is made (src/pages.tsx). */
+export function assumeAccounts(config: AccountConfig) {
+  current = config;
+}
+
 let asked = false;
 const listeners = new Set<() => void>();
 
@@ -79,5 +94,5 @@ function subscribe(listener: () => void) {
 }
 
 export function useAccountConfig(): AccountConfig | null {
-  return useSyncExternalStore(subscribe, () => current);
+  return useSyncExternalStore(subscribe, () => current, () => current);
 }

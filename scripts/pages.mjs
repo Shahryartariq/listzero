@@ -1,9 +1,13 @@
 // Runs after `vite build`, which makes two HTML files: index.html for the front page, and app.html for
 // the app's own screens (see appShell in vite.config.ts). This writes the other files a site needs:
-//   dist/about/index.html  the same app, with "How it works" in the head
+//   dist/index.html        now with the front page's text in it, for readers that run no scripts
+//   dist/about/index.html  the same app, with "How it works" in the head and its text in the page
 //   dist/404.html          app.html with its own title, served by the host with a real 404 status
 //   dist/sitemap.xml       with the date each page last changed
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import react from "@vitejs/plugin-react";
+import { build } from "vite";
 
 const dist = new URL("../dist/", import.meta.url);
 const home = readFileSync(new URL("index.html", dist), "utf8");
@@ -39,6 +43,31 @@ function withHead(html, { title, description, url }) {
   return out;
 }
 
+// --- the public pages' text
+const root = fileURLToPath(new URL("../", import.meta.url));
+const made = fileURLToPath(new URL("../node_modules/.tmp/pages/", import.meta.url));
+await build({
+  root,
+  configFile: false,
+  publicDir: false,
+  logLevel: "warn",
+  plugins: [react()],
+  build: { ssr: "src/pages.tsx", outDir: made, emptyOutDir: true },
+});
+const { accountsFrom, renderPage } = await import(pathToFileURL(`${made}pages.js`).href);
+const accounts = accountsFrom(process.env);
+
+/** Puts a page's text where the app will draw it, with what this build knows about accounts. */
+async function withText(html, path) {
+  const text = await renderPage(path, accounts);
+  // The Content-Security-Policy would block these, so the page would look or act differently until the app starts.
+  if (/\sstyle="|<script|<template/.test(text)) throw new Error(`pages.mjs: ${path} has inline styles or scripts in its text`);
+  const known = JSON.stringify(accounts).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return swap(html, /<div id="root"><\/div>/, () => `<div id="root" data-accounts="${known}">${text}</div>`, "empty #root");
+}
+
+writeFileSync(new URL("index.html", dist), await withText(home, "/"));
+
 // --- /about
 const about = swap(
   withHead(home, {
@@ -52,7 +81,7 @@ const about = swap(
   "canonical",
 );
 mkdirSync(new URL("about/", dist), { recursive: true });
-writeFileSync(new URL("about/index.html", dist), about);
+writeFileSync(new URL("about/index.html", dist), await withText(about, "/about"));
 
 // --- 404
 const missing = swap(app, /<title>[^<]*<\/title>/, "<title>Page not found | Listzero</title>", "<title>");
@@ -70,4 +99,4 @@ ${Object.entries(CHANGED)
 `,
 );
 
-console.log("pages: about/index.html, 404.html, sitemap.xml");
+console.log(`pages: index.html, about/index.html (accounts ${accounts.accounts ? "on" : "off"}), 404.html, sitemap.xml`);

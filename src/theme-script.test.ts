@@ -27,6 +27,15 @@ describe("the script that sets the look before the first paint", () => {
     expect(run("{not json").theme).toBe("light");
   });
 
+  it("holds back the public pages' ready-made text for someone signed in or with tasks here", () => {
+    expect(run(undefined).returning).toBeUndefined();
+    expect(run({ version: 1, tasks: [], lists: [], settings: { theme: "dark" } }).returning).toBeUndefined();
+    expect(run({ version: 1, tasks: [{ id: "a" }], lists: [] }).returning).toBe("true");
+    delete document.documentElement.dataset.returning;
+    localStorage.setItem("listzero:active", "user-1");
+    expect(run(undefined).returning).toBe("true");
+  });
+
   it("still sets the theme and palette", () => {
     const set = run({ version: 1, settings: { theme: "dark", palette: "sky", textSize: "large" } });
     expect([set.theme, set.palette, set.text]).toEqual(["dark", "sky", "large"]);
