@@ -75,6 +75,7 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Search engines are told not to list the app's own screens before any script runs, not only after.
 - The front page and How it works show their text at once, before the app has loaded, and can be read with
   JavaScript off.
+- The front page says who Listzero is for, with pictures of Today, Plan my day and Focus.
 - A day picked from the calendar in another year shows once in the day list ("3 Jan 2027"), not followed by the
   same date again.
 - Tasks are never lost at the limit of 5,000 tasks or 100 lists. Adding past it says so and keeps what was typed;
