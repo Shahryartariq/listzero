@@ -66,6 +66,10 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Opening the app syncs once instead of twice.
 - Two devices changing the same task never undo each other's edits to different fields, also when many changes are
   waiting to be sent or an edit is made while a sync is running.
+- Two tabs with the same shared list no longer write over each other's changes, and each shows what the other did.
+- A shared list that can't be synced no longer stops the others, and says why.
+- Signing out says when changes to shared lists have not been sent yet.
+- A phone's screen stays on during a focus timer also after switching to another app and back.
 - A half-copied emoji or a hidden null character in a task no longer stops the whole account from syncing.
 - Join links say what is wrong: sign in, already signed in, offline (with Try again), or a link that no longer
   works.

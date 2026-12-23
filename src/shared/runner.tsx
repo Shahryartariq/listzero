@@ -13,6 +13,7 @@ import { useStore } from "../state/store-context";
 import {
   applyReply,
   forgetSpace,
+  freshSpace,
   loadSpace,
   pendingChanges,
   readSpace,
@@ -76,41 +77,52 @@ export function SharedRunner() {
 
   useEffect(() => {
     if (!userId) return;
-    let running = false;
+    let running: Promise<void> | null = null;
     let again = false;
     let last = 0;
 
-    const run = async () => {
-      if (running) {
-        again = true;
-        return;
-      }
-      running = true;
-      try {
+    const sync = async () => {
+      let failed: Record<string, string> = {};
+      const rounds = async () => {
         for (let round = 0; round < ROUNDS; round++) {
-          const base = readSpace();
+          const base = freshSpace();
           if (!base || base.userId !== userId) break;
           // In batches the server takes (2,000 at most, and within SEND_CHARS); the rest go next round.
           const changes = upTo(pendingChanges(base), 1000, SEND_CHARS);
           const reply = await post({ cursors: base.cursors, changes });
-          const now = readSpace();
+          const now = freshSpace();
           if (!now || now.userId !== userId) break;
           const next = applyReply(now, base, reply, changes);
           setSpace(next);
+          failed = reply.failed ?? {};
+          // A list that failed is tried again with the next sync, not over and over now.
+          if (Object.keys(failed).length > 0) break;
           const more = Object.values(reply.items).some((i) => i.more);
           if (!more && pendingChanges(next).length === 0) break;
         }
+      };
+      try {
+        // One tab at a time: they share the copy on the device, and what is waiting in it.
+        if (navigator.locks) await navigator.locks.request(`listzero-shared:${userId}`, rounds);
+        else await rounds();
         last = Date.now();
-        setSharedStatus(navigator.onLine === false ? "offline" : "ok");
+        setSharedStatus(navigator.onLine === false ? "offline" : "ok", failed);
       } catch {
         setSharedStatus(navigator.onLine === false ? "offline" : "error");
-      } finally {
-        running = false;
-        if (again) {
-          again = false;
-          void run();
-        }
       }
+    };
+    /** One at a time: asked for again meanwhile, another follows, and both askers wait for it. */
+    const run = (): Promise<void> => {
+      if (running) again = true;
+      else {
+        running = sync().then(() => {
+          running = null;
+          if (!again) return;
+          again = false;
+          return run();
+        });
+      }
+      return running;
     };
 
     registerSharedRunner(run);

@@ -53,6 +53,8 @@ export interface SharedChange {
 export interface SharedReply {
   lists: SharedList[];
   items: Record<string, { cursor: number; changes: { id: string; data: Task | null }[]; more: boolean; reset: boolean }>;
+  /** Lists that could not be synced this time, with why, while the others were. */
+  failed?: Record<string, string>;
 }
 
 const PREFIX = "listzero:shared:";
@@ -68,9 +70,38 @@ const FIELDS = [
 
 let space: Space | null = null;
 const listeners = new Set<() => void>();
+/** The copy on the device as this tab last wrote or read it: anything else there came from another tab. */
+let onDevice: string | null = null;
+/** Full storage: what this tab holds is newer than the copy on the device. */
+let unsaved = false;
 
 export function readSpace(): Space | null {
   return space;
+}
+
+/**
+ * The state with what another tab wrote since. Tabs share one copy on the device, so every change
+ * starts from it: a tab that built on its own older state would write over the other tab's changes.
+ */
+export function freshSpace(): Space | null {
+  if (!space || unsaved) return space;
+  let raw: string | null = null;
+  try {
+    raw = safeStorage()?.getItem(spaceKey(space.userId)) ?? null;
+  } catch {
+    /* unreadable: this tab's own state is what there is */
+  }
+  if (raw === null || raw === onDevice) return space;
+  onDevice = raw;
+  space = loadSpace(space.userId);
+  for (const listener of listeners) listener();
+  return space;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => {
+    if (space && e.key === spaceKey(space.userId)) freshSpace();
+  });
 }
 
 /** Puts a new state in place, keeps it on the device, and tells the screen. */
@@ -78,12 +109,30 @@ export function setSpace(next: Space | null) {
   space = next;
   if (next) {
     try {
-      safeStorage()?.setItem(spaceKey(next.userId), JSON.stringify(next));
+      const text = JSON.stringify(next);
+      const storage = safeStorage();
+      if (!storage) throw new Error("nowhere to keep it");
+      storage.setItem(spaceKey(next.userId), text);
+      onDevice = text;
+      unsaved = false;
     } catch {
       /* Full storage: it still works for this visit, and the server has everything already sent. */
+      unsaved = true;
     }
   }
   for (const listener of listeners) listener();
+}
+
+/** True when the browser had no room for the last change to a shared list: it is only in this tab. */
+export function useSpaceUnsaved(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => unsaved,
+    () => false,
+  );
 }
 
 export function useSpace(): Space | null {
@@ -281,9 +330,13 @@ export type SharedStatus = "ok" | "offline" | "error";
 let status: SharedStatus = "ok";
 const statusListeners = new Set<() => void>();
 
-export function setSharedStatus(next: SharedStatus) {
-  if (next === status) return;
+/** Lists the server could not sync while it could the others, with why. */
+let failed: Record<string, string> = {};
+
+export function setSharedStatus(next: SharedStatus, lists: Record<string, string> = {}) {
+  if (next === status && same(lists, failed)) return;
   status = next;
+  failed = lists;
   for (const listener of statusListeners) listener();
 }
 
@@ -297,11 +350,27 @@ export function useSharedStatus(): SharedStatus {
   );
 }
 
+/** Why this list alone could not be synced, or null. */
+export function useListProblem(listId: string): string | null {
+  return useSyncExternalStore(
+    (listener) => {
+      statusListeners.add(listener);
+      return () => statusListeners.delete(listener);
+    },
+    () => failed[listId] ?? null,
+  );
+}
+
 let runner: (() => Promise<void>) | null = null;
 let timer: number | undefined;
 
 export const registerSharedRunner = (next: (() => Promise<void>) | null) => {
   runner = next;
+};
+
+/** Sends what is waiting now, and resolves when that sync has ended (well or not). */
+export const syncSharedNow = async (): Promise<void> => {
+  await runner?.();
 };
 
 /** Asks for a sync soon. Changes made in quick succession go out together. */
@@ -337,7 +406,7 @@ export async function callShared<T = Record<string, unknown>>(action: string, bo
   if (!response.ok) {
     throw new SharedCallError(typeof data.message === "string" ? data.message : "That didn't work. Try again.", response.status);
   }
-  const current = readSpace();
+  const current = freshSpace();
   if (current && Array.isArray(data.lists)) setSpace({ ...current, lists: data.lists as SharedList[] });
   requestSharedSync(0);
   return data as T;

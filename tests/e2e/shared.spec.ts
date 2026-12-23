@@ -370,14 +370,22 @@ test("a link opened signed out goes through sign-in and back; offline changes wa
 });
 
 
-/** A shared list called Office with two tasks, made through the API, and its id. */
+/** Waits until the server has this many tasks of a shared list. */
+async function sent(page: Page, listId: string, tasks: number) {
+  await expect.poll(async () => {
+    const reply = await page.request.post("/api/shared/sync", { headers: { origin: SITE }, data: { cursors: {}, changes: [] } });
+    return ((await reply.json()) as { items: Record<string, { changes: unknown[] }> }).items[listId]!.changes.length;
+  }).toBe(tasks);
+}
+
+/** A shared list called Office with two tasks the server has, made through the API, and its id. */
 async function office(page: Page): Promise<string> {
   const post = (path: string, data: unknown) => page.request.post(`/api/shared/${path}`, { headers: { origin: SITE }, data });
   const made = (await (await post("create", { name: "Office", color: "blue" })).json()) as { listId: string };
   await page.goto(`/shared/${made.listId}`);
   await addTask(page, "Write report tomorrow");
   await addTask(page, "Call the bank tomorrow");
-  await expect(row(page, "Call the bank")).toBeVisible();
+  await sent(page, made.listId, 2);
   return made.listId;
 }
 
@@ -402,12 +410,7 @@ test("the invite email opened signed out leads to the list after signing in", as
 
 test("opened without a connection, a shared list shows the copy kept here and says what waits", async ({ browser, request }) => {
   const her = await device(browser, await account(request, person("sherry")));
-  const listId = await office(her);
-  await expect.poll(async () => {
-    const reply = await her.request.post("/api/shared/sync", { headers: { origin: SITE }, data: { cursors: {}, changes: [] } });
-    return ((await reply.json()) as { items: Record<string, { changes: unknown[] }> }).items[listId]!.changes.length;
-  }).toBe(2);
-
+  await office(her);
   await her.route("**/api/**", (route) => route.abort("internetdisconnected"));
   await her.reload();
   await expect(row(her, "Write report")).toBeVisible();
@@ -463,4 +466,33 @@ test("finished tasks in a shared list can be found, brought back and cleared", a
   await expect(row(her, "Call the bank")).toHaveCount(0);
   await expect(her.getByRole("button", { name: /finished/ })).toHaveCount(0);
   await expect(row(her, "Write report")).toBeVisible();
+});
+
+test("two tabs with the same list keep each other's offline changes, and signing out says what was not sent", async ({ browser, request }) => {
+  const one = await device(browser, await account(request, person("sherry")));
+  const listId = await office(one);
+  const two = await one.context().newPage();
+  await two.goto(`/shared/${listId}`);
+  await expect(row(two, "Write report")).toBeVisible();
+
+  await one.context().route("**/api/shared/**", (route) => route.abort("internetdisconnected"));
+  await addTask(one, "From the first tab");
+  await expect(row(two, "From the first tab")).toBeVisible();
+  await addTask(two, "From the second tab");
+  await expect(row(one, "From the second tab")).toBeVisible();
+  const kept = await one.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("listzero:shared:"))!;
+    return (JSON.parse(localStorage.getItem(key)!) as { tasks: { title: string }[] }).tasks.map((t) => t.title);
+  });
+  expect(kept).toEqual(expect.arrayContaining(["From the first tab", "From the second tab"]));
+
+  await one.getByRole("link", { name: /sherry/ }).first().click();
+  await one.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
+  const sheet = one.getByRole("dialog", { name: "Sign out" });
+  await expect(sheet.getByText("2 changes to your shared lists have not been sent.")).toBeVisible();
+  await sheet.getByRole("button", { name: "Cancel" }).click();
+
+  await one.context().unroute("**/api/shared/**");
+  await one.goto(`/shared/${listId}`);
+  await sent(one, listId, 4);
 });

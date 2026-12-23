@@ -10,7 +10,7 @@ import { reducer, type Action } from "../lib/store";
 import { clip } from "../lib/text";
 import type { AppData, Task } from "../lib/types";
 import type { AddDefaults, Store } from "../state/store-context";
-import { asTaskList, callShared, readSpace, requestSharedSync, setSpace, type SharedList } from "./space";
+import { asTaskList, callShared, freshSpace, readSpace, requestSharedSync, setSpace, type SharedList } from "./space";
 
 /**
  * Shows who is on a task and who finished it straight away, as the server will once it hears of it
@@ -85,10 +85,14 @@ export function sharedStore(personal: Store, list: SharedList): Store {
       personal.notify("You can only view this list.");
       return null;
     }
+    freshSpace();
     const before = view();
     setTasks(actions.reduce(reducer, before).tasks);
     const after = view().tasks;
-    return () => setTasks(takeBack(view().tasks, before.tasks, after));
+    return () => {
+      freshSpace();
+      setTasks(takeBack(view().tasks, before.tasks, after));
+    };
   };
 
   const withUndo = (message: string, undo: (() => void) | null) => {

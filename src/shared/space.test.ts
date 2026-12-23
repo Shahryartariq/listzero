@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Task } from "../lib/types";
 import { emptyData } from "../lib/types";
 import type { Store } from "../state/store-context";
 import { sharedStore, stampHere, takeBack } from "./sharedStore";
-import { applyReply, doneByLabel, nameOf, onItLabel, pendingChanges, readSpace, setSpace, type SharedList, type Space } from "./space";
+import { applyReply, doneByLabel, freshSpace, nameOf, onItLabel, pendingChanges, readSpace, setSpace, spaceKey, type SharedList, type Space } from "./space";
 
 const L = "11111111-1111-4111-8111-111111111111";
 const list: SharedList = { id: L, name: "Office", color: "blue", role: "edit", access: "restricted", linkRole: "edit", link: null, people: [], invited: [] };
@@ -110,6 +110,35 @@ describe("changes that have not gone out yet", () => {
     const next = applyReply(now, base, reply({ id: "a", data: task("a", { notes: "Theirs" }) }));
     expect(next.tasks).toEqual([]);
     expect(pendingChanges(next)).toEqual([{ listId: L, id: "a", data: null }]);
+  });
+});
+
+describe("two tabs", () => {
+  const personal = { data: emptyData(), notify: () => undefined, notifyUndo: () => undefined, dayOf: () => "2026-12-24" } as unknown as Store;
+
+  it("a change starts from what the other tab wrote, so neither loses the other's", () => {
+    setSpace(space([task("a")], [task("a")]));
+    localStorage.setItem(spaceKey("me"), JSON.stringify(space([task("a"), task("other")], [task("a")])));
+    sharedStore(personal, list).updateTask("a", { title: "This tab" });
+    expect(readSpace()!.tasks.map((t) => t.title).sort()).toEqual(["Task other", "This tab"]);
+    expect(JSON.parse(localStorage.getItem(spaceKey("me"))!).tasks).toHaveLength(2);
+  });
+
+  it("the other tab's changes show without waiting for a change here", () => {
+    setSpace(space([task("a")], [task("a")]));
+    localStorage.setItem(spaceKey("me"), JSON.stringify(space([], [task("a")])));
+    window.dispatchEvent(new StorageEvent("storage", { key: spaceKey("me") }));
+    expect(readSpace()!.tasks).toEqual([]);
+  });
+
+  it("with no room on the device, this tab keeps what it holds", () => {
+    setSpace(space([task("a")], [task("a")]));
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    sharedStore(personal, list).updateTask("a", { title: "Only here" });
+    full.mockRestore();
+    expect(freshSpace()!.tasks[0]!.title).toBe("Only here");
   });
 });
 
