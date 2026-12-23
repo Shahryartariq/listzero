@@ -77,6 +77,30 @@ export function pendingCount(io: Pick<SyncIO, "read" | "storage" | "user" | "sta
   return localChanges(io.read(), state.known).length;
 }
 
+/**
+ * Sends the changes and collects the whole answer, however many pages it takes. The pages are put in
+ * place together: a list renamed after its tasks were made arrives on a later page than they do, and
+ * a task whose list isn't there loses it (applyChanges), here and then in the account.
+ */
+async function exchange(io: SyncIO, from: number, sending: Change[]): Promise<Omit<SyncReply, "more">> {
+  let reply = await io.post({ cursor: from, changes: sending });
+  const changes = [...reply.changes];
+  let reset = reply.reset;
+  while (reply.more) {
+    const next = await io.post({ cursor: reply.cursor, changes: [] });
+    // Every page moves the cursor on. One that doesn't would be asked for again without end.
+    if (next.more && next.cursor <= reply.cursor) throw new SyncFailure("server");
+    if (next.reset) {
+      // The account was replaced between two pages: what came before belongs to the old one.
+      changes.length = 0;
+      reset = true;
+    }
+    changes.push(...next.changes);
+    reply = next;
+  }
+  return { cursor: reply.cursor, changes, reset };
+}
+
 export async function syncOnce(io: SyncIO, adopt?: "merge" | "replace"): Promise<Outcome> {
   let state: SyncState | null = loadSyncState(io.storage, io.stateKey);
 
@@ -106,23 +130,22 @@ export async function syncOnce(io: SyncIO, adopt?: "merge" | "replace"): Promise
       const base = io.read();
       const waiting = asking ? [] : localChanges(base, current.known);
       const sending = upTo(waiting, BATCH, SEND_CHARS);
-      const reply = await io.post({ cursor: current.cursor, changes: sending });
+      const { cursor, changes, reset } = await exchange(io, current.cursor, sending);
 
       // Anything edited here while the request was away stays as it is and goes out next round.
       const now = io.read();
-      io.load(applyChanges(now, reply.changes, changedBetween(base, now)));
+      io.load(applyChanges(now, changes, changedBetween(base, now)));
       if (io.keep && !io.keep(io.read())) throw new SyncFailure("full");
 
       current = {
         ...current,
-        cursor: reply.cursor,
-        known: settle(reply.reset ? emptyFingerprints() : current.known, sending, reply.changes),
+        cursor,
+        known: settle(reset ? emptyFingerprints() : current.known, sending, changes),
       };
       saveSyncState(io.storage, current, io.stateKey);
       sent += sending.length;
-      received += reply.changes.length;
+      received += changes.length;
 
-      if (reply.more) continue;
       if (asking) {
         asking = false;
         continue;
