@@ -163,6 +163,27 @@ test("admins sign in at /admin/login and see who is online, everyone, and one pe
   await expect(row).toContainText("Active");
   await expectNoViolations(page);
 
+  // A slow answer to an earlier search never replaces the newer one.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/api/admin/people", async (route) => {
+    if (route.request().postData()?.includes("nobody-like-this")) await held;
+    await route.continue();
+  });
+  const search = page.getByRole("searchbox", { name: "Search by name, email or username" });
+  const slow = page.waitForResponse((r) => r.request().postData()?.includes("nobody-like-this") === true);
+  await search.fill("nobody-like-this");
+  await search.press("Enter");
+  const newer = page.waitForResponse((r) => r.request().postData()?.includes(ana.username) === true);
+  await search.fill(ana.username);
+  await search.press("Enter");
+  await newer;
+  release();
+  await (await slow).finished();
+  // Long enough for a wrong answer to show.
+  await page.waitForTimeout(500);
+  await expect(row).toBeVisible();
+
   // Her details: how she signs in, her devices, counts but never the task itself.
   await row.getByRole("button", { name: `Details for ${ana.email}` }).click();
   const sheet = page.getByRole("dialog", { name: "ana" });
