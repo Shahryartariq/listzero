@@ -532,3 +532,25 @@ test("a list being shared can still be used: nothing typed meanwhile is lost", a
     })
     .toEqual(["Book the room open", "Order lunch done", "Send the invites open"]);
 });
+
+test("a list just shared keeps its tasks on screen when the connection drops", async ({ browser, request }) => {
+  const her = await device(browser, await account(request, person("sherry")));
+  await her.goto("/inbox");
+  await addTask(her, "Book the room #office");
+  await addTask(her, "Order lunch #office");
+  await her.getByRole("link", { name: /^office/i }).first().click();
+
+  // The list is made, and nothing gets through after that.
+  await her.route("**/api/shared/sync", (route) => route.abort());
+  await her.getByRole("button", { name: "Share", exact: true }).click();
+  await her.getByRole("dialog", { name: "Share “Office”?" }).getByRole("button", { name: "Move to Shared" }).click();
+  await expect(her).toHaveURL(/\/shared\/[0-9a-f-]{36}(\?share)?$/);
+  await her.keyboard.press("Escape");
+  await expect(row(her, "Book the room")).toBeVisible();
+  await expect(row(her, "Order lunch")).toBeVisible();
+
+  // Also after opening the app again.
+  await her.reload();
+  await expect(row(her, "Book the room")).toBeVisible();
+  await expect(row(her, "Order lunch")).toBeVisible();
+});
