@@ -3,7 +3,7 @@ import type { Task } from "../lib/types";
 import { emptyData } from "../lib/types";
 import type { Store } from "../state/store-context";
 import { sharedStore, stampHere, takeBack } from "./sharedStore";
-import { applyReply, doneByLabel, freshSpace, nameOf, onItLabel, pendingChanges, readSpace, setSpace, spaceKey, type SharedList, type Space } from "./space";
+import { applyReply, doneByLabel, freshSpace, nameOf, onItLabel, pendingChanges, readSpace, setSpace, sharedWith, spaceKey, type SharedList, type Space } from "./space";
 
 const L = "11111111-1111-4111-8111-111111111111";
 const list: SharedList = { id: L, name: "Office", color: "blue", role: "edit", access: "restricted", linkRole: "edit", link: null, people: [], invited: [] };
@@ -143,6 +143,10 @@ describe("a large reply", () => {
     expect(next.tasks.map((t) => t.id)).toEqual(many.map((t) => t.id));
     expect(looks).toBeLessThan(200_000);
   });
+});
+
+it("says how many others a list is shared with", () => {
+  expect([0, 1, 2].map(sharedWith)).toEqual(["Shared with nobody yet", "Shared with 1 person", "Shared with 2 people"]);
 });
 
 describe("two tabs", () => {

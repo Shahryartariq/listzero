@@ -305,6 +305,10 @@ export function applyReply(now: Space, base: Space, reply: SharedReply, sent: Sh
 /** A shared list, shaped like one of the person's own lists, for the screens that show lists. */
 export const asTaskList = (list: SharedList): TaskList => ({ id: list.id, name: list.name, color: list.color, createdAt: 0 });
 
+/** How many others are in a list, in words. */
+export const sharedWith = (others: number) =>
+  others <= 0 ? "Shared with nobody yet" : `Shared with ${others} ${others === 1 ? "person" : "people"}`;
+
 /** "Abdullah is on it", "You are on it". */
 export const onItLabel = (name: string) => `${name} ${name === "You" ? "are" : "is"} on it`;
 

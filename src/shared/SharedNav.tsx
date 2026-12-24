@@ -3,7 +3,7 @@ import { NavLink, useNavigate } from "react-router";
 import { Icon } from "../components/Icon";
 import { ListSheet } from "../components/ListSheet";
 import { useStore } from "../state/store-context";
-import { callShared, useSpace } from "./space";
+import { callShared, sharedWith, useSpace } from "./space";
 
 /**
  * The sidebar's Shared section: lists shared with or by the person, apart from their own. Shown
@@ -36,7 +36,7 @@ export function SharedNav() {
           <NavLink key={list.id} to={`/shared/${list.id}`} className="nav__link" data-tip={list.name}>
             <span className="dot" style={{ "--dot": `var(--c-${list.color})` } as React.CSSProperties} />
             <span className="nav__label">{list.name}</span>
-            <span className="nav__shared" title={`Shared with ${list.people.length} people`}>
+            <span className="nav__shared" title={sharedWith(list.people.length - 1)}>
               <Icon name="people" size={15} />
               <span className="sr-only">, shared</span>
             </span>
