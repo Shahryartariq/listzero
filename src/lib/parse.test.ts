@@ -110,6 +110,23 @@ describe("parseTask", () => {
     expect(parseTask("Review PRs weekdays", saturday).due).toBe("2026-11-23");
   });
 
+  it("a repeat with a time starts on a day the repeat falls on, never in the past", () => {
+    // Friday 20 November 2026, 10:00: 9am has passed, and tomorrow is a Saturday.
+    const friday = new Date(2026, 10, 20, 10, 0);
+    expect(parseTask("Standup every weekday 9am", friday)).toMatchObject({ due: "2026-11-23", time: "09:00", repeat: "weekdays" });
+    expect(parseTask("Standup every weekday 5pm", friday).due).toBe("2026-11-20");
+    // Saturday, with the time still to come.
+    expect(parseTask("Standup every weekday 5pm", new Date(2026, 10, 21, 10, 0)).due).toBe("2026-11-23");
+    // Monday at 10:00: this week's 9am has gone.
+    expect(parseTask("Review every monday 9am", NOW)).toMatchObject({ due: "2026-11-23", time: "09:00", repeat: "weekly" });
+    expect(parseTask("Review every monday 11am", NOW).due).toBe("2026-11-16");
+    // A leap day with no year is the next one there is.
+    expect(parseTask("Party 29 feb", NOW).due).toBe("2028-02-29");
+    expect(parseTask("Party 29 feb", new Date(2028, 2, 1)).due).toBe("2032-02-29");
+    // A day typed out is kept, whatever the repeat.
+    expect(parseTask("Standup every weekday saturday 9am", friday).due).toBe("2026-11-21");
+  });
+
   it("reads lists and priorities only as whole words", () => {
     expect(parseTask("Fix issue #42 in app1", NOW)).toMatchObject({
       title: "Fix issue #42 in app1",
