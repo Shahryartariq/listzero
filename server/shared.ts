@@ -485,6 +485,59 @@ function stamp(next: Task, userId: string, before: Task | null, claim = true): T
   };
 }
 
+type Page = SharedSyncReply["items"][string];
+
+/** Writes one device's changes to a list, together, and returns the list's new change number. */
+async function writeChanges(tx: Database, listId: string, userId: string, changes: SharedChange[]): Promise<number> {
+  // Locking the list's row makes members who write at once take turns, so no change number is used twice.
+  const [row] = await tx.select({ rev: sharedList.rev }).from(sharedList).where(eq(sharedList.id, listId)).for("update");
+  if (!row) throw notFound();
+  let rev = row.rev;
+  const stored = new Map(
+    (
+      await tx
+        .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted })
+        .from(sharedItem)
+        .where(and(eq(sharedItem.listId, listId), inArray(sharedItem.itemId, changes.map((c) => c.id))))
+    ).map((r) => [r.id, r]),
+  );
+  const rows: (typeof sharedItem.$inferInsert)[] = [];
+  for (const change of changes) {
+    const found = stored.get(change.id);
+    const current = found && !found.deleted ? readTask(found.data, null) : null;
+    let data: Task | null = null;
+    if (change.data) {
+      // Only the fields this device changed go over what is stored; the rest stay as others left them.
+      const merged: Task =
+        current && change.fields
+          ? { ...current, ...Object.fromEntries(change.fields.map((f) => [f, (change.data as unknown as Record<string, unknown>)[f]])) }
+          : change.data;
+      const checked = readTask({ ...merged, listId }, null);
+      if (!checked) continue;
+      if (found?.deleted && change.fields) continue; // Deleted by someone else meanwhile: it stays deleted.
+      const claim = !change.fields || change.fields.includes("doing") || change.fields.includes("doingBy");
+      data = stamp(checked, userId, current, claim);
+    }
+    rows.push({ listId, itemId: change.id, data, deleted: data === null, rev: ++rev, updatedBy: userId });
+  }
+  for (let i = 0; i < rows.length; i += 500) {
+    await tx
+      .insert(sharedItem)
+      .values(rows.slice(i, i + 500))
+      .onConflictDoUpdate({
+        target: [sharedItem.listId, sharedItem.itemId],
+        set: { data: sql`excluded.data`, deleted: sql`excluded.deleted`, rev: sql`excluded.rev`, updatedBy: userId, updatedAt: sql`now()` },
+      });
+  }
+  await tx.update(sharedList).set({ rev }).where(eq(sharedList.id, listId));
+  const [count] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(sharedItem)
+    .where(and(eq(sharedItem.listId, listId), eq(sharedItem.deleted, false)));
+  if ((count?.count ?? 0) > MAX_TASKS) throw new SharedError(413, "TOO_MANY_ITEMS", `A list holds at most ${MAX_TASKS} tasks`);
+  return rev;
+}
+
 /** Writes a device's changes (where it may) and sends back what changed in every list it is in. */
 export async function syncShared(
   db: Database,
@@ -492,95 +545,68 @@ export async function syncShared(
   request: SharedSyncRequest,
   site: string,
 ): Promise<SharedSyncReply> {
-  const lists = await listsFor(db, userId, site);
-  const roles = new Map(lists.map((l) => [l.id, l.role]));
+  const lists = await readLists(db, userId, site);
+  const changesOf = new Map<string, SharedChange[]>();
+  for (const change of request.changes) {
+    const own = changesOf.get(change.listId);
+    if (own) own.push(change);
+    else changesOf.set(change.listId, [change]);
+  }
   const items: SharedSyncReply["items"] = {};
   // What one reply may still carry, across all lists (see src/lib/batch.ts).
   let room = REPLY_CHARS;
   const failed: Record<string, string> = {};
 
-  const syncList = async (list: ListInfo) => {
-    const changes = request.changes.filter((c) => c.listId === list.id);
-    const canWrite = roles.get(list.id) !== "view";
-    const result = await db.transaction(async (tx) => {
-      // Locking the list's row makes members who sync at once take turns, so no change is missed.
-      const [row] = await tx.select({ rev: sharedList.rev }).from(sharedList).where(eq(sharedList.id, list.id)).for("update");
-      const before = row?.rev ?? 0;
-      let rev = before;
-      if (canWrite && changes.length > 0) {
-        const stored = await tx
-          .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted })
-          .from(sharedItem)
-          .where(and(eq(sharedItem.listId, list.id), inArray(sharedItem.itemId, changes.map((c) => c.id))));
-        for (const change of changes) {
-          const found = stored.find((s) => s.id === change.id);
-          const current = found && !found.deleted ? readTask(found.data, null) : null;
-          let data: Task | null = null;
-          if (change.data) {
-            // Only the fields this device changed go over what is stored; the rest stay as others left them.
-            const merged: Task =
-              current && change.fields
-                ? { ...current, ...Object.fromEntries(change.fields.map((f) => [f, (change.data as unknown as Record<string, unknown>)[f]])) }
-                : change.data;
-            const checked = readTask({ ...merged, listId: list.id }, null);
-            if (!checked) continue;
-            if (found?.deleted && change.fields) continue; // Deleted by someone else meanwhile: it stays deleted.
-            const claim = !change.fields || change.fields.includes("doing") || change.fields.includes("doingBy");
-            data = stamp(checked, userId, current, claim);
-          }
-          await tx
-            .insert(sharedItem)
-            .values({ listId: list.id, itemId: change.id, data, deleted: data === null, rev: ++rev, updatedBy: userId })
-            .onConflictDoUpdate({
-              target: [sharedItem.listId, sharedItem.itemId],
-              set: { data: sql`excluded.data`, deleted: sql`excluded.deleted`, rev: sql`excluded.rev`, updatedBy: userId, updatedAt: sql`now()` },
-            });
-        }
-        await tx.update(sharedList).set({ rev }).where(eq(sharedList.id, list.id));
-        const [count] = await tx
-          .select({ count: sql<number>`count(*)::int` })
-          .from(sharedItem)
-          .where(and(eq(sharedItem.listId, list.id), eq(sharedItem.deleted, false)));
-        if ((count?.count ?? 0) > MAX_TASKS) throw new SharedError(413, "TOO_MANY_ITEMS", `A list holds at most ${MAX_TASKS} tasks`);
-      }
-
-      const sent = request.cursors[list.id] ?? 0;
-      const reset = sent > before;
-      const cursor = reset ? 0 : sent;
-      // A reply that is already full leaves this list for the next round: its rows are newer than the cursor.
-      if (room <= 0) return { cursor: rev > cursor ? cursor : rev, changes: [], more: rev > cursor, reset };
-      const found = await tx
-        .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted, rev: sharedItem.rev })
-        .from(sharedItem)
-        .where(and(eq(sharedItem.listId, list.id), gt(sharedItem.rev, cursor)))
-        .orderBy(asc(sharedItem.rev))
-        .limit(PAGE + 1);
-      const size = (r: (typeof found)[number]) => JSON.stringify(r.data ?? null).length + 80;
-      const page = upTo(found, PAGE, room, size);
-      const more = found.length > page.length;
-      for (const r of page) room -= size(r);
-      return {
-        cursor: more ? (page.at(-1)?.rev ?? cursor) : rev,
-        changes: page.map((r) => ({ id: r.id, data: r.deleted ? null : readTask(r.data, null) })),
-        more,
-        reset,
-      };
-    });
-    items[list.id] = result;
+  /**
+   * What changed after the number this device last saw. `rev` was read before the tasks are, and a
+   * change is saved together with its number, so every change up to `rev` is found without a lock.
+   * One saved in between is sent now and once more next time, which does no harm.
+   */
+  const changedSince = async (from: Database, listId: string, before: number, rev: number): Promise<Page> => {
+    const sent = request.cursors[listId] ?? 0;
+    const reset = sent > before;
+    const cursor = reset ? 0 : sent;
+    // Nothing new: most lists, most of the time.
+    if (cursor === rev) return { cursor: rev, changes: [], more: false, reset };
+    // A reply that is already full leaves this list for the next round: its rows are newer than the cursor.
+    if (room <= 0) return { cursor, changes: [], more: true, reset };
+    const found = await from
+      .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted, rev: sharedItem.rev })
+      .from(sharedItem)
+      .where(and(eq(sharedItem.listId, listId), gt(sharedItem.rev, cursor)))
+      .orderBy(asc(sharedItem.rev))
+      .limit(PAGE + 1);
+    const size = (r: (typeof found)[number]) => JSON.stringify(r.data ?? null).length + 80;
+    const page = upTo(found, PAGE, room, size);
+    const more = found.length > page.length;
+    for (const r of page) room -= size(r);
+    return {
+      cursor: more ? (page.at(-1)?.rev ?? cursor) : rev,
+      changes: page.map((r) => ({ id: r.id, data: r.deleted ? null : readTask(r.data, null) })),
+      more,
+      reset,
+    };
   };
 
   // One list that can't be synced (it is full, say) must not keep the others from it.
   let first: unknown;
-  for (const list of lists) {
+  for (const { info, rev } of lists) {
+    const changes = info.role === "view" ? [] : (changesOf.get(info.id) ?? []);
     try {
-      await syncList(list);
+      items[info.id] =
+        changes.length > 0
+          ? await db.transaction(async (tx) => {
+              const after = await writeChanges(tx, info.id, userId, changes);
+              return changedSince(tx, info.id, rev, after);
+            })
+          : await changedSince(db, info.id, rev, rev);
     } catch (error) {
       first ??= error;
-      failed[list.id] = error instanceof SharedError ? error.message : "something went wrong";
+      failed[info.id] = error instanceof SharedError ? error.message : "something went wrong";
       if (!(error instanceof SharedError)) console.error("[shared] one list failed", error);
     }
   }
   // Nothing worked: that is the whole request failing, and is reported as such.
   if (lists.length > 0 && Object.keys(failed).length === lists.length) throw first;
-  return { lists, items, ...(Object.keys(failed).length > 0 ? { failed } : {}) };
+  return { lists: lists.map((l) => l.info), items, ...(Object.keys(failed).length > 0 ? { failed } : {}) };
 }
