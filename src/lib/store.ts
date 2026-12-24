@@ -110,7 +110,7 @@ export function reducer(state: AppData, action: Action): AppData {
       return {
         ...state,
         tasks: state.tasks.map((t) =>
-          ids.has(t.id)
+          ids.has(t.id) && t.due !== action.due
             ? withoutRepeatDay({ ...t, due: action.due, time: action.due ? t.time : null, repeat: action.due ? t.repeat : null })
             : t,
         ),
