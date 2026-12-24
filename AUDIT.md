@@ -69,6 +69,18 @@ There are no stubs: no TODO, mock data, empty handler, dead button or route with
 | A-29 | low | `public/llms.txt` | Said reminders only work while Listzero is open. | Say what an account adds. | fixed |
 | A-26 | low | `server/schema.ts` | Deleted tasks keep an empty row for ever, so other devices learn they are gone. | See the proposals. | deferred: it changes how sync works; proposal below |
 
+### Measured before and after
+
+| What | Before | After |
+| --- | --- | --- |
+| Database queries for one sync of 20 shared lists when nothing changed (every open app asks every 10 seconds) | 44, with a lock on every list | 4, no lock |
+| Database queries to save 1,000 tasks in a shared list | 1,009 | 11 |
+| Taking in a reply with 2,000 changes to a list of 5,000 tasks | 811 ms | 34 ms |
+| Main script | 389.6 kB (124 kB compressed) | 390.8 kB |
+
+The main script is nearly all React and the router; the app's screens already load when opened. The times come from
+a busy computer, so read them as a ratio. Page speed (Lighthouse, phone) was not the target of any change.
+
 ### Checked and fine
 
 - Every page (22 addresses, including unknown ones) on desktop, tablet and phone, light and dark: no console
