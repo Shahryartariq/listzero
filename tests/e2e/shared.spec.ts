@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { addTask, row, settled } from "./helpers";
+import { addTask, confirmEmail, row, settled } from "./helpers";
 
 /**
  * Shared lists, with two people on two devices, against the real API (playwright.config.ts starts it).
@@ -36,7 +36,7 @@ async function account(request: APIRequestContext, who: Person): Promise<Person>
       return link;
     })
     .not.toBe("");
-  await request.get(link, { maxRedirects: 0 }).catch(() => undefined);
+  await confirmEmail(request, link);
   return who;
 }
 

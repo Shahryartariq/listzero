@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { settled } from "./helpers";
+import { confirmEmail, settled } from "./helpers";
 
 /**
  * The admin panel: hidden from everyone but admins (and from crawlers), signed into at /admin/login,
@@ -33,7 +33,7 @@ async function confirm(request: APIRequestContext, email: string) {
       return link;
     })
     .not.toBe("");
-  await request.get(link, { maxRedirects: 0 }).catch(() => undefined);
+  await confirmEmail(request, link);
 }
 
 async function account(request: APIRequestContext, who: Person, name = who.username.split("_")[0]!): Promise<Person> {

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -109,6 +109,15 @@ export async function goWithKeys(page: Page, key: string, url: RegExp) {
     await page.keyboard.press(key);
     await expect(page).toHaveURL(url, { timeout: 1000 });
   }).toPass();
+}
+
+/** Opens the link that confirms an email address, and makes sure it did: a test must not go on without it. */
+export async function confirmEmail(request: APIRequestContext, link: string) {
+  // Where it redirects afterwards does not matter here, only that it is not to an error.
+  // A dropped connection is tried again; any other failure stops the test here, where it can be understood.
+  const reply = await request.get(link, { maxRedirects: 0, maxRetries: 2 });
+  expect(reply.status(), await reply.text()).toBe(302);
+  expect(reply.headers().location ?? "").not.toContain("error=");
 }
 
 /** Swipes a finger sideways across an element by `dx` pixels, as a touch screen would send it. */

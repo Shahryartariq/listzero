@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { addTask, day, row, seed, settled } from "./helpers";
+import { addTask, confirmEmail, day, row, seed, settled } from "./helpers";
 
 /**
  * Accounts and sync, against the real API with an in-memory database (playwright.config.ts starts it).
@@ -52,8 +52,7 @@ async function account(request: APIRequestContext, who = person()): Promise<Pers
   });
   expect(made.ok(), await made.text()).toBe(true);
   const link = await emailedLink(request, who.email);
-  // The link confirms the email; where it redirects afterwards does not matter here.
-  await request.get(link, { maxRedirects: 0 }).catch(() => undefined);
+  await confirmEmail(request, link);
   return who;
 }
 
@@ -715,7 +714,7 @@ test.describe("admins", () => {
       data: { email: admin.email, password: admin.password, name: "Admin", username: admin.username },
     });
     // A second run against the same API finds the admin already there.
-    if (made.ok()) await request.get(await emailedLink(request, admin.email), { maxRedirects: 0 }).catch(() => undefined);
+    if (made.ok()) await confirmEmail(request, await emailedLink(request, admin.email));
     const target = await account(request);
 
     await signedIn(page, admin);
