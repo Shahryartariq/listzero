@@ -808,3 +808,36 @@ test.describe("a copy of Listzero without accounts", () => {
     await expect(row(page, "Still local")).toBeVisible();
   });
 });
+
+test("the Account page says it is loading on a slow connection", async ({ page, request }) => {
+  await signedIn(page, await account(request));
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/api/auth/get-session*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
+  await expect(page.getByText("Loading…")).toBeVisible();
+  release();
+  await expect(page.getByText("Signed in as")).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+});
+
+test("signing up twice with one address says the same, and the email offers a way in", async ({ page, request }) => {
+  const who = await account(request);
+  await page.goto("/sign-up");
+  await page.getByLabel("Email", { exact: true }).fill(who.email);
+  await page.getByLabel("Username").fill(person("again").username);
+  await page.getByLabel("Password", { exact: true }).fill("another long password 7");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const link = await emailedLink(request, who.email, /^You already have a Listzero account/);
+  await page.goto(link);
+  await expect(page).toHaveURL(/\/reset-password/);
+  await page.getByLabel("New password", { exact: true }).fill("a fresh password 81");
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(page.getByRole("heading", { name: "Password changed" })).toBeVisible();
+  await signedIn(page, { ...who, password: "a fresh password 81" });
+});
