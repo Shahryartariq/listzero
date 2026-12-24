@@ -324,6 +324,18 @@ test.describe("flows that were missing", () => {
     expect(saved).toMatchObject({ title: "Send the report", listId: "work", due: monthDay(12) });
   });
 
+  test("with no room for more tasks, the calendar keeps what was typed", async ({ page }) => {
+    await seed(page, Array.from({ length: 5000 }, (_, i) => ({ title: `Task ${i}`, completedAt: 1_700_000_000_000 })));
+    await page.goto("/upcoming");
+    await openDisplay(page).then((sheet) => sheet.getByRole("radio", { name: "Calendar" }).click());
+    await page.keyboard.press("Escape");
+    const box = page.locator(".cal").getByRole("textbox");
+    await box.fill("One too many");
+    await box.press("Enter");
+    await expect(page.locator(".toast")).toBeVisible();
+    await expect(box).toHaveValue("One too many");
+  });
+
   test("a day typed in the task wins over the chosen day, and the calendar follows it", async ({ page }) => {
     // On a list: the Inbox keeps no dated tasks, so its calendar would let a task added there go.
     await seed(page, [{ title: "Existing", listId: "work" }], [{ id: "work", name: "Work" }]);
