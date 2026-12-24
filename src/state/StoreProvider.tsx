@@ -5,6 +5,7 @@ import { DEFAULT_DISPLAY, isDefault, placeTask } from "../lib/display";
 import { newId } from "../lib/id";
 import { parseTask, type TokenKind } from "../lib/parse";
 import { findList, reducer, type TaskPatch } from "../lib/store";
+import { clip } from "../lib/text";
 import { LIST_COLORS, MAX_LISTS, MAX_TASKS, type AppData, type ListColor, type Settings, type Task } from "../lib/types";
 import { StoreContext, type AddDefaults, type Store, type Toast, type ToastAction } from "./store-context";
 import {
@@ -316,7 +317,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const id = newId();
       const picked = color ?? LIST_COLORS[dataRef.current.lists.length % LIST_COLORS.length] ?? "slate";
-      const list = { id, name: name.trim().slice(0, 60), color: picked, createdAt: Date.now() };
+      const list = { id, name: clip(name.trim(), 60), color: picked, createdAt: Date.now() };
       dispatch({ type: "addList", list });
       dataRef.current = { ...dataRef.current, lists: [...dataRef.current.lists, list] };
       return id;
@@ -352,7 +353,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
           created.push(
             makeTask(
-              parsed.title.slice(0, 300),
+              clip(parsed.title, 300),
               {
                 listId,
                 due: parsed.due ?? defaults.due ?? null,

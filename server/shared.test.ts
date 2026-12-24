@@ -26,6 +26,7 @@ const task = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: 
 interface Reply {
   lists: { id: string; name: string; role: string; link: string | null; people: { id: string; role: string }[]; invited: { email: string }[] }[];
   items: Record<string, { cursor: number; changes: { id: string; data: Record<string, unknown> | null }[] }>;
+  failed?: Record<string, string>;
 }
 
 async function syncOf(b: B, changes: unknown[] = [], cursors: Record<string, number> = {}) {
@@ -108,6 +109,26 @@ describe("shared lists", () => {
     expect(replies).toBeGreaterThan(1);
     expect([...seen].filter((k) => k.startsWith(office)).length).toBe(200);
     expect([...seen].filter((k) => k.startsWith(home)).length).toBe(200);
+    t.close();
+  });
+
+  it("a list that can't be synced does not keep the others from it", async () => {
+    const t = await testApp();
+    const sherry = await person(t, "sherry");
+    const one = await newList(sherry, "One", [task("a")]);
+    const two = await newList(sherry, "Two");
+    // Stands in for anything the database refuses.
+    await t.db.execute(sql`alter table shared_item add constraint refuse check (item_id <> 'refused')`);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const reply = await syncOf(sherry, [{ listId: one, id: "refused", data: task("refused") }, { listId: two, id: "b", data: task("b") }]);
+    expect(Object.keys(reply.failed ?? {})).toEqual([one]);
+    expect(reply.items[one]).toBeUndefined();
+    expect(tasksIn(reply, two).b?.title).toBe("Task b");
+    // All of them failing is still a failed request.
+    await sherry.post("/api/shared/delete", { listId: two });
+    expect((await sherry.post("/api/shared/sync", { cursors: {}, changes: [{ listId: one, id: "refused", data: task("refused") }] })).status).toBe(500);
+    quiet.mockRestore();
+    expect(tasksIn(await syncOf(sherry), one).a?.title).toBe("Task a");
     t.close();
   });
 

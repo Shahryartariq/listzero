@@ -17,6 +17,7 @@
 import { randomBytes } from "node:crypto";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 import { MAX_TASKS, readTask } from "../src/lib/backup";
+import { clip } from "../src/lib/text";
 import { REPLY_CHARS, upTo } from "../src/lib/batch";
 import { LIST_COLORS, type ListColor, type Task } from "../src/lib/types";
 import type { Database } from "./auth";
@@ -59,7 +60,7 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const newToken = () => randomBytes(16).toString("base64url");
 const isRole = (v: unknown): v is "edit" | "view" => v === "edit" || v === "view";
 const readName = (v: unknown) => {
-  const name = typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, MAX_NAME) : "";
+  const name = typeof v === "string" ? clip(v.replace(/\s+/g, " ").trim(), MAX_NAME).trim() : "";
   if (!name) throw bad("Give the list a name");
   return name;
 };
@@ -402,6 +403,8 @@ export interface SharedSyncReply {
   lists: ListInfo[];
   /** List by list: the number to send next time, and what changed after the one that was sent. */
   items: Record<string, { cursor: number; changes: { id: string; data: Task | null }[]; more: boolean; reset: boolean }>;
+  /** Lists that could not be synced this time, with why. Left out when there are none. */
+  failed?: Record<string, string>;
 }
 
 const FIELDS = new Set<string>([
@@ -467,8 +470,9 @@ export async function syncShared(
   const items: SharedSyncReply["items"] = {};
   // What one reply may still carry, across all lists (see src/lib/batch.ts).
   let room = REPLY_CHARS;
+  const failed: Record<string, string> = {};
 
-  for (const list of lists) {
+  const syncList = async (list: ListInfo) => {
     const changes = request.changes.filter((c) => c.listId === list.id);
     const canWrite = roles.get(list.id) !== "view";
     const result = await db.transaction(async (tx) => {
@@ -536,6 +540,20 @@ export async function syncShared(
       };
     });
     items[list.id] = result;
+  };
+
+  // One list that can't be synced (it is full, say) must not keep the others from it.
+  let first: unknown;
+  for (const list of lists) {
+    try {
+      await syncList(list);
+    } catch (error) {
+      first ??= error;
+      failed[list.id] = error instanceof SharedError ? error.message : "something went wrong";
+      if (!(error instanceof SharedError)) console.error("[shared] one list failed", error);
+    }
   }
-  return { lists, items };
+  // Nothing worked: that is the whole request failing, and is reported as such.
+  if (lists.length > 0 && Object.keys(failed).length === lists.length) throw first;
+  return { lists, items, ...(Object.keys(failed).length > 0 ? { failed } : {}) };
 }

@@ -1,7 +1,9 @@
 /** The app's state transitions. Pure: ids and timestamps come in with the action. */
 
+import { MAX_NOTES, MAX_TITLE } from "./backup";
 import { addDays, nextOccurrence } from "./dates";
 import type { Display } from "./display";
+import { clip } from "./text";
 import { MAX_LISTS, MAX_TASKS, type AppData, type ListColor, type Settings, type Task, type TaskList } from "./types";
 
 /** A task moved to another day repeats on that day of the month from now on. */
@@ -47,6 +49,9 @@ export function reducer(state: AppData, action: Action): AppData {
         tasks: state.tasks.map((t) => {
           if (t.id !== action.id) return t;
           const next = { ...t, ...action.patch };
+          if (action.patch.title !== undefined) next.title = clip(next.title, MAX_TITLE);
+          if (action.patch.notes !== undefined) next.notes = clip(next.notes, MAX_NOTES);
+          if (action.patch.steps) next.steps = next.steps.map((s) => ({ ...s, title: clip(s.title, MAX_TITLE) }));
           // A time or a repeat cannot exist without a day.
           if (next.due === null) {
             next.time = null;

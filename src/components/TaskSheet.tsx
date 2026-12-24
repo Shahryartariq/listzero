@@ -94,13 +94,13 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
   const saveTitle = (value: string) => {
     setTitle(value);
     const clean = value.replace(/\s+/g, " ").trim();
-    if (clean) store.updateTask(task.id, { title: clean.slice(0, 300) });
+    if (clean) store.updateTask(task.id, { title: clean });
   };
 
   const addStep = () => {
     const clean = newStep.replace(/\s+/g, " ").trim();
     if (!clean || task.steps.length >= 50) return;
-    store.updateTask(task.id, { steps: [...task.steps, { id: newId(), title: clean.slice(0, 300), done: false }] });
+    store.updateTask(task.id, { steps: [...task.steps, { id: newId(), title: clean, done: false }] });
     setNewStep("");
   };
 

@@ -9,9 +9,11 @@
 import { useEffect } from "react";
 import { authClient } from "../account/client";
 import { SEND_CHARS, upTo } from "../lib/batch";
+import { useStore } from "../state/store-context";
 import {
   applyReply,
   forgetSpace,
+  freshSpace,
   loadSpace,
   pendingChanges,
   readSpace,
@@ -40,11 +42,19 @@ export function SharedRunner() {
   const userId = session.data?.user.id ?? null;
   const known = !session.isPending && !session.error;
   const pending = session.isPending;
+  // Until the server has said who is signed in (and offline it can't), it is the account whose own
+  // tasks are on screen: its shared lists open from the copy kept here.
+  const { workspace } = useStore();
+  const presumed = userId ?? (workspace.kind === "account" ? workspace.userId : null);
+  const unreachable = Boolean(session.error) && !session.data;
 
   // Follow the session: this account's shared lists, or none.
   useEffect(() => {
-    if (!known) return;
     const current = readSpace();
+    if (!known) {
+      if (presumed && current?.userId !== presumed) setSpace(loadSpace(presumed));
+      return;
+    }
     if (!userId) {
       if (current) {
         forgetSpace(current.userId);
@@ -53,7 +63,12 @@ export function SharedRunner() {
       return;
     }
     if (current?.userId !== userId) setSpace(loadSpace(userId));
-  }, [known, userId]);
+  }, [known, userId, presumed]);
+
+  // Nothing is sent until the session check works again, so say so.
+  useEffect(() => {
+    if (unreachable) setSharedStatus(navigator.onLine === false ? "offline" : "error");
+  }, [unreachable]);
 
   // Pages showing a shared list wait for this, then show it or say why they can't.
   useEffect(() => {
@@ -62,41 +77,52 @@ export function SharedRunner() {
 
   useEffect(() => {
     if (!userId) return;
-    let running = false;
+    let running: Promise<void> | null = null;
     let again = false;
     let last = 0;
 
-    const run = async () => {
-      if (running) {
-        again = true;
-        return;
-      }
-      running = true;
-      try {
+    const sync = async () => {
+      let failed: Record<string, string> = {};
+      const rounds = async () => {
         for (let round = 0; round < ROUNDS; round++) {
-          const base = readSpace();
+          const base = freshSpace();
           if (!base || base.userId !== userId) break;
           // In batches the server takes (2,000 at most, and within SEND_CHARS); the rest go next round.
           const changes = upTo(pendingChanges(base), 1000, SEND_CHARS);
           const reply = await post({ cursors: base.cursors, changes });
-          const now = readSpace();
+          const now = freshSpace();
           if (!now || now.userId !== userId) break;
-          const next = applyReply(now, base, reply);
+          const next = applyReply(now, base, reply, changes);
           setSpace(next);
+          failed = reply.failed ?? {};
+          // A list that failed is tried again with the next sync, not over and over now.
+          if (Object.keys(failed).length > 0) break;
           const more = Object.values(reply.items).some((i) => i.more);
           if (!more && pendingChanges(next).length === 0) break;
         }
+      };
+      try {
+        // One tab at a time: they share the copy on the device, and what is waiting in it.
+        if (navigator.locks) await navigator.locks.request(`listzero-shared:${userId}`, rounds);
+        else await rounds();
         last = Date.now();
-        setSharedStatus(navigator.onLine === false ? "offline" : "ok");
+        setSharedStatus(navigator.onLine === false ? "offline" : "ok", failed);
       } catch {
         setSharedStatus(navigator.onLine === false ? "offline" : "error");
-      } finally {
-        running = false;
-        if (again) {
-          again = false;
-          void run();
-        }
       }
+    };
+    /** One at a time: asked for again meanwhile, another follows, and both askers wait for it. */
+    const run = (): Promise<void> => {
+      if (running) again = true;
+      else {
+        running = sync().then(() => {
+          running = null;
+          if (!again) return;
+          again = false;
+          return run();
+        });
+      }
+      return running;
     };
 
     registerSharedRunner(run);

@@ -32,7 +32,8 @@ export function SharedListView() {
           </>
         )}
         <div className="empty__actions">
-          <Link to={space ? "/today" : "/sign-in"} className="btn btn--quiet">
+          {/* Back to this list after signing in: invite emails link straight here. */}
+          <Link to={space ? "/today" : `/sign-in?next=${encodeURIComponent(`/shared/${sharedId}`)}`} className="btn btn--quiet">
             {space ? "Back to Today" : "Sign in"}
           </Link>
         </div>

@@ -75,6 +75,8 @@ function ProfileSection({ user }: { user: SessionUser }) {
     const cleanName = name.trim();
     const cleanUsername = username.trim();
     if (!cleanName) return setMessage({ error: "Enter a name." });
+    // The server keeps a username once there is one; "Saved." over an emptied field would not be true.
+    if (!cleanUsername && user.username) return setUsernameError("A username can be changed, but not removed.");
     if (cleanUsername && checkUsername(cleanUsername)) return setUsernameError(checkUsername(cleanUsername));
     setBusy(true);
     const changed = cleanUsername && cleanUsername.toLowerCase() !== (user.username ?? "");

@@ -64,10 +64,24 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - Faster with a long history: ticking and typing take about half the time with 1,500 tasks, and Search and Done
   show 100 tasks at a time with "Show more".
 - Opening the app syncs once instead of twice.
+- Two devices changing the same task never undo each other's edits to different fields, also when many changes are
+  waiting to be sent or an edit is made while a sync is running.
+- Two tabs with the same shared list no longer write over each other's changes, and each shows what the other did.
+- A shared list that can't be synced no longer stops the others, and says why.
+- Signing out says when changes to shared lists have not been sent yet.
+- A phone's screen stays on during a focus timer also after switching to another app and back.
+- A half-copied emoji or a hidden null character in a task no longer stops the whole account from syncing.
 - Join links say what is wrong: sign in, already signed in, offline (with Try again), or a link that no longer
   works.
 - Share invites are limited to 20 an hour per person and aren't sent twice to someone still invited; changing the
   email and deleting the account are limited to 3 tries in 5 minutes.
+- Undo in a shared list takes back only what you did. It no longer removes tasks others added meanwhile, or reverts
+  their changes.
+- Shared lists: the link in an invite email leads to the list after signing in, not to Today; a list opened without a
+  connection shows the copy kept on the device, and says when it is out of date or has changes waiting; people who can
+  only view have nothing to press in the table and the calendar either; and finished tasks can be found under the
+  list ("Show finished"), brought back or cleared.
+- Emptying the username on the Account page says that it can't be removed, instead of "Saved."
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - Search results and AI tools get the facts right: `llms.txt` and the structured data now mention accounts, sync,
   shared lists and reminders, descriptions are short enough to show in full, and the sitemap gives the date each

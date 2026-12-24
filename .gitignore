@@ -4,6 +4,9 @@ dev-dist
 *.local
 *.log
 .DS_Store
+# Secrets: every .env file but the example
+.env*
+!.env.example
 .vscode/*
 !.vscode/extensions.json
 test-results

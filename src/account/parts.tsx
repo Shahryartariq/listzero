@@ -7,6 +7,7 @@ import { NavLink, useNavigate } from "react-router";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";
 import { safeStorage } from "../lib/backup";
+import { freshSpace, pendingChanges, syncSharedNow } from "../shared/space";
 import { useStore } from "../state/store-context";
 import { clearGuestItems, forgetAccountCopy, GUEST, moveLegacyAccount, readGuest, syncKey, withGuestItems, writeAccount } from "../state/workspace";
 import { pendingCount, SyncFailure, syncOnce, type SyncIO, type SyncReply } from "../sync/run";
@@ -378,14 +379,18 @@ export function SignOutSheet({ onClose }: { onClose(): void }) {
   const [busy, setBusy] = useState(false);
   const [unsent, setUnsent] = useState<number | null>(null);
   const [problem, setProblem] = useState("");
+  // Changes to shared lists that could not be sent. They stay here for the next sign-in (forgetSpace).
+  const [sharedUnsent, setSharedUnsent] = useState(0);
   const ws = store.workspace;
   const userId = ws.kind === "account" ? ws.userId : null;
 
   // Send whatever has not gone out yet, so nothing is lost when the copy here is removed.
   useEffect(() => {
     let live = true;
-    void requestSync().then((ok) => {
+    void Promise.all([requestSync(), syncSharedNow()]).then(([ok]) => {
       if (!live || !userId) return;
+      const space = freshSpace();
+      setSharedUnsent(space ? pendingChanges(space).length : 0);
       const storage = safeStorage();
       setUnsent(ok ? 0 : pendingCount({ user: { id: userId, email: "" }, read: () => store.read(), storage, stateKey: syncKey(userId) }));
     });
@@ -445,6 +450,12 @@ export function SignOutSheet({ onClose }: { onClose(): void }) {
           <p className="form__alert" role="alert">
             {plural(unsent, "change has", "changes have")} not reached your account yet ({syncLabel(status).toLowerCase()}).
             Connect to the internet and wait a moment, or sign out and lose {unsent === 1 ? "it" : "them"}.
+          </p>
+        )}
+        {sharedUnsent > 0 && (
+          <p className="form__alert" role="alert">
+            {plural(sharedUnsent, "change", "changes")} to your shared lists {sharedUnsent === 1 ? "has" : "have"} not been sent.{" "}
+            {sharedUnsent === 1 ? "It waits" : "They wait"} in this browser until you sign in here again.
           </p>
         )}
         {problem && (

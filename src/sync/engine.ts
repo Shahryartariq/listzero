@@ -158,6 +158,38 @@ export function changedBetween(before: AppData, after: AppData): Set<string> {
 }
 
 /**
+ * What to do with the server's changes where this device has changes of its own that have not gone
+ * out yet (they waited behind a full batch, or were made while the request was away). A task keeps
+ * the fields changed here and takes the rest; an item deleted here stays deleted; a list changed
+ * here stays as it is. `known` is what the server has from this device, what was just sent included.
+ */
+export function keepUnsent(now: AppData, known: Fingerprints, changes: Change[]): { changes: Change[]; skip: Set<string> } {
+  const tasks = new Map(now.tasks.map((t) => [t.id, t]));
+  const lists = new Map(now.lists.map((l) => [l.id, l]));
+  const skip = new Set<string>();
+  const merged = changes.map((change) => {
+    const local = change.kind === "task" ? tasks.get(change.id) : lists.get(change.id);
+    const before = known[change.kind][change.id];
+    if (change.data === null || before === undefined) return change;
+    if (!local) {
+      skip.add(keyOf(change));
+      return change;
+    }
+    const print = fingerprint(local);
+    if (print === before) return change;
+    if (!isTask(local)) {
+      skip.add(keyOf(change));
+      return change;
+    }
+    const mine = changedFields(before, print) as (typeof TASK_FIELDS)[number][] | undefined;
+    if (!mine) return change;
+    const data = { ...change.data, ...Object.fromEntries(mine.map((f) => [f, local[f]])) } as Task;
+    return { ...change, data };
+  });
+  return { changes: merged, skip };
+}
+
+/**
  * The data with other devices' changes applied. Items named in `skip` are left alone: they were
  * edited here while the request was in the air, and this device's version goes out next time.
  * Whatever arrives is checked like any other untrusted input.

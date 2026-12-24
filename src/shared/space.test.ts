@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Task } from "../lib/types";
-import { stampHere } from "./sharedStore";
-import { applyReply, doneByLabel, nameOf, onItLabel, pendingChanges, type SharedList, type Space } from "./space";
+import { emptyData } from "../lib/types";
+import type { Store } from "../state/store-context";
+import { sharedStore, stampHere, takeBack } from "./sharedStore";
+import { applyReply, doneByLabel, freshSpace, nameOf, onItLabel, pendingChanges, readSpace, setSpace, spaceKey, type SharedList, type Space } from "./space";
 
 const L = "11111111-1111-4111-8111-111111111111";
 const list: SharedList = { id: L, name: "Office", color: "blue", role: "edit", access: "restricted", linkRole: "edit", link: null, people: [], invited: [] };
@@ -87,5 +89,119 @@ describe("shared lists on the device", () => {
     expect(nameOf(s, "gone")).toBe("Someone");
     const unnamed = { ...s, lists: [{ ...list, people: [{ id: "b1", name: "", email: "ali.raza@x.test", role: "view" as const }] }] };
     expect(nameOf(unnamed, "b1")).toBe("Ali");
+  });
+});
+
+describe("changes that have not gone out yet", () => {
+  const reply = (...changes: { id: string; data: Task | null }[]) => ({ lists: [list], items: { [L]: { cursor: 5, more: false, reset: false, changes } } });
+
+  it("a task left for the next request keeps its own fields and takes the rest", () => {
+    const now = space([task("a", { title: "Mine" }), task("b", { title: "Mine" })], [task("a"), task("b")]);
+    // Only "a" fitted in the request; meanwhile someone else wrote notes on "b".
+    const sent = pendingChanges(now).filter((c) => c.id === "a");
+    const next = applyReply(now, now, reply({ id: "a", data: task("a", { title: "Mine" }) }, { id: "b", data: task("b", { notes: "Theirs" }) }), sent);
+    expect(next.tasks.find((t) => t.id === "b")).toMatchObject({ title: "Mine", notes: "Theirs" });
+    expect(pendingChanges(next)).toEqual([expect.objectContaining({ id: "b", fields: ["title"] })]);
+  });
+
+  it("a task deleted here while the request was away does not come back", () => {
+    const base = space([task("a")], [task("a")]);
+    const now = { ...base, tasks: [] };
+    const next = applyReply(now, base, reply({ id: "a", data: task("a", { notes: "Theirs" }) }));
+    expect(next.tasks).toEqual([]);
+    expect(pendingChanges(next)).toEqual([{ listId: L, id: "a", data: null }]);
+  });
+});
+
+describe("two tabs", () => {
+  const personal = { data: emptyData(), notify: () => undefined, notifyUndo: () => undefined, dayOf: () => "2026-12-24" } as unknown as Store;
+
+  it("a change starts from what the other tab wrote, so neither loses the other's", () => {
+    setSpace(space([task("a")], [task("a")]));
+    localStorage.setItem(spaceKey("me"), JSON.stringify(space([task("a"), task("other")], [task("a")])));
+    sharedStore(personal, list).updateTask("a", { title: "This tab" });
+    expect(readSpace()!.tasks.map((t) => t.title).sort()).toEqual(["Task other", "This tab"]);
+    expect(JSON.parse(localStorage.getItem(spaceKey("me"))!).tasks).toHaveLength(2);
+  });
+
+  it("the other tab's changes show without waiting for a change here", () => {
+    setSpace(space([task("a")], [task("a")]));
+    localStorage.setItem(spaceKey("me"), JSON.stringify(space([], [task("a")])));
+    window.dispatchEvent(new StorageEvent("storage", { key: spaceKey("me") }));
+    expect(readSpace()!.tasks).toEqual([]);
+  });
+
+  it("with no room on the device, this tab keeps what it holds", () => {
+    setSpace(space([task("a")], [task("a")]));
+    const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("full", "QuotaExceededError");
+    });
+    sharedStore(personal, list).updateTask("a", { title: "Only here" });
+    full.mockRestore();
+    expect(freshSpace()!.tasks[0]!.title).toBe("Only here");
+  });
+});
+
+describe("Undo in a shared list", () => {
+  /** The list as a store, with the last Undo it offered. */
+  const open = (tasks: Task[]) => {
+    setSpace(space(tasks, tasks));
+    let undo: () => void = () => undefined;
+    const personal = {
+      data: emptyData(),
+      notify: () => undefined,
+      notifyUndo: (_: string, onUndo: () => void) => (undo = onUndo),
+      dayOf: () => "2026-12-24",
+    } as unknown as Store;
+    return { store: sharedStore(personal, list), undo: () => undo() };
+  };
+  /** Another person's changes arrive with the next sync. */
+  const arrive = (...changes: { id: string; data: Task | null }[]) => {
+    const now = readSpace()!;
+    setSpace(applyReply(now, now, { lists: [list], items: { [L]: { cursor: 9, more: false, reset: false, changes } } }));
+  };
+  const shown = () => readSpace()!.tasks;
+
+  it("takes back a tick and leaves what others did since", () => {
+    const { store, undo } = open([task("a"), task("b"), task("c")]);
+    store.toggleTask("a");
+    arrive({ id: "new", data: task("new") }, { id: "b", data: task("b", { notes: "From Ada" }) }, { id: "c", data: null });
+    undo();
+    expect(shown().map((t) => [t.id, t.completedAt, t.notes])).toEqual([
+      ["a", null, ""],
+      ["b", null, "From Ada"],
+      ["new", null, ""],
+    ]);
+    expect(pendingChanges(readSpace()!)).toEqual([]);
+  });
+
+  it("brings back a deleted task, and only that one", () => {
+    const { store, undo } = open([task("a"), task("b")]);
+    store.deleteTask("a");
+    arrive({ id: "a", data: null }, { id: "b", data: null });
+    undo();
+    expect(shown().map((t) => t.id)).toEqual(["a"]);
+    // The server has deleted it already, so it goes back as a whole task.
+    expect(pendingChanges(readSpace()!)).toEqual([{ listId: L, id: "a", data: expect.objectContaining({ id: "a" }) }]);
+  });
+
+  it("puts a repeating task back on its day and removes its finished copy", () => {
+    const { store, undo } = open([task("a", { due: "2026-12-24", repeat: "daily" })]);
+    store.toggleTask("a");
+    expect(shown()).toHaveLength(2);
+    arrive({ id: "new", data: task("new") });
+    undo();
+    expect(shown().map((t) => [t.id, t.due])).toEqual([
+      ["a", "2026-12-24"],
+      ["new", null],
+    ]);
+  });
+
+  it("keeps a field someone changed again after the action", () => {
+    const before = [task("a", { due: "2026-12-24" })];
+    const after = [task("a", { due: "2026-12-25" })];
+    const now = [task("a", { due: "2026-12-31", title: "Renamed" })];
+    expect(takeBack(now, before, after)).toEqual(now);
+    expect(takeBack([task("a", { due: "2026-12-25", title: "Renamed" })], before, after)).toEqual([task("a", { due: "2026-12-24", title: "Renamed" })]);
   });
 });

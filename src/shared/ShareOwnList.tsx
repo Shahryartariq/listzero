@@ -6,7 +6,7 @@ import { Confirm } from "../components/Sheet";
 import { SEND_CHARS, upTo } from "../lib/batch";
 import type { TaskList } from "../lib/types";
 import { useStore } from "../state/store-context";
-import { callShared, readSpace, requestSharedSync, setSpace, useSpace } from "./space";
+import { callShared, freshSpace, requestSharedSync, setSpace, useSpace } from "./space";
 
 /**
  * Share on one of the person's own lists. The list and its tasks move to Shared (shared lists are
@@ -30,7 +30,7 @@ export function ShareOwnList({ list }: { list: TaskList }) {
       const first = upTo(tasks, 1000, SEND_CHARS);
       const { listId } = await callShared<{ listId: string }>("create", { name: list.name, color: list.color, tasks: first });
       const rest = tasks.slice(first.length).map((t) => ({ ...t, listId }));
-      const s = readSpace();
+      const s = freshSpace();
       if (s && rest.length > 0) {
         setSpace({ ...s, tasks: [...s.tasks, ...rest] });
         requestSharedSync(0);
