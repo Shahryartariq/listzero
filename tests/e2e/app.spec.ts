@@ -783,6 +783,20 @@ test.describe("navigation", () => {
     await expect(page).toHaveURL(/\/today$/);
   });
 
+  test("Ctrl+X on a task cuts nothing and finishes nothing; X alone finishes it", async ({ page }) => {
+    test.skip(isPhone(page), "Shortcuts are for keyboards.");
+    await seed(page, [{ title: "First", due: day() }]);
+    await page.goto("/today");
+    const task = row(page, "First").locator("[data-row]");
+    await task.focus();
+    await page.keyboard.press("Control+x");
+    await page.keyboard.press("Meta+x");
+    await expect(page.getByRole("checkbox", { name: "Mark “First” as done" })).toBeVisible();
+    await expect(page.locator(".toast")).toHaveCount(0);
+    await page.keyboard.press("x");
+    await expect(row(page, "First")).toBeHidden();
+  });
+
   test("keyboard shortcuts", async ({ page }) => {
     test.skip(isPhone(page), "Shortcuts are for keyboards.");
     await seed(page, [{ title: "First", due: day(), priority: 1 }, { title: "Second", due: day() }]);
