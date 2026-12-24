@@ -57,6 +57,8 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 - A task added to another page says where it went, with a **Show** button.
 - The Inbox holds only what isn't planned yet: tasks with no day and no list.
 - Change the email address on an account. The old address approves the change, then the new one confirms it.
+- A contact address on the front page and in How it works, on copies that have one. Replies to Listzero's emails go
+  there too.
 
 ### Fixes
 

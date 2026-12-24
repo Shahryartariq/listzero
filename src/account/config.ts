@@ -16,9 +16,11 @@ export interface AccountConfig {
   email: boolean;
   /** The server's public key for reminders sent to a closed app (Web Push), when it sends them. */
   push: string | null;
+  /** Where people can write for help, when this copy has such an address. */
+  support: string | null;
 }
 
-const OFF: AccountConfig = { accounts: false, google: false, emailVerification: false, email: false, push: null };
+const OFF: AccountConfig = { accounts: false, google: false, emailVerification: false, email: false, push: null, support: null };
 const KEY = "listzero:accounts";
 
 function read(raw: unknown): AccountConfig | null {
@@ -31,6 +33,7 @@ function read(raw: unknown): AccountConfig | null {
     emailVerification: v.emailVerification === true,
     email: v.email === true,
     push: typeof v.push === "string" && /^[A-Za-z0-9_-]{40,200}$/.test(v.push) ? v.push : null,
+    support: typeof v.support === "string" && /^[^\s@?&]+@[^\s@?&]+$/.test(v.support) ? v.support : null,
   };
 }
 

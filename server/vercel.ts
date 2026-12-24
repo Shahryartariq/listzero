@@ -29,7 +29,7 @@ const app = createApp({
   config,
   missing,
   db,
-  mailer: config?.smtp ? smtpMailer(config.smtp, config.emailFrom) : noMailer,
+  mailer: config?.smtp ? smtpMailer({ ...config, smtp: config.smtp }) : noMailer,
   background: waitUntil,
   push: config?.push ? webPushSender(config.push) : undefined,
 });

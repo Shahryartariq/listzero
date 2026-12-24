@@ -1,8 +1,8 @@
 /**
  * Email: what Listzero sends (verify your address, reset your password, confirm deleting your
- * account) and how it is delivered. In production that is an SMTP account, by default Gmail with
- * an app password. Anywhere else, mail is kept in memory and printed, so every flow can be tried
- * without sending anything.
+ * account) and how it is delivered. In production that is an SMTP account: Gmail with an app
+ * password by default, or a service such as Resend that may send for your own domain. Anywhere
+ * else, mail is kept in memory and printed, so every flow can be tried without sending anything.
  */
 import nodemailer from "nodemailer";
 import type { ServerConfig } from "./env";
@@ -16,16 +16,25 @@ export interface Mail {
 
 export type Mailer = (mail: Mail) => Promise<void>;
 
-export function smtpMailer(smtp: NonNullable<ServerConfig["smtp"]>, from: string): Mailer {
-  const transport = nodemailer.createTransport({
+type Settings = Pick<ServerConfig, "emailFrom" | "supportEmail"> & { smtp: NonNullable<ServerConfig["smtp"]> };
+
+const connect = (smtp: Settings["smtp"]) =>
+  nodemailer.createTransport({
     host: smtp.host,
     port: smtp.port,
     secure: smtp.port === 465,
     auth: { user: smtp.user, pass: smtp.password },
   });
+
+/** The sender may be an address nobody reads, so replies go to the support address when there is one. */
+export function smtpMailer(
+  { smtp, emailFrom, supportEmail }: Settings,
+  transport: Pick<ReturnType<typeof connect>, "sendMail"> = connect(smtp),
+): Mailer {
+  const sender = { from: emailFrom, ...(supportEmail ? { replyTo: supportEmail } : {}) };
   return async (mail) => {
     try {
-      await transport.sendMail({ from, ...mail });
+      await transport.sendMail({ ...sender, ...mail });
     } catch (error) {
       // Never log the message itself: it carries a sign-in link.
       console.error(`[email] could not send "${mail.subject}":`, error instanceof Error ? error.message : error);
