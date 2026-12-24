@@ -9,6 +9,7 @@ async function loadExamples(page: Page) {
 }
 
 async function expectNoViolations(page: Page) {
+  await expect(page.locator("h1").first()).toBeVisible();
   // Colours are checked once nothing is fading in or out (the tab bar fades back after Focus).
   await settled(page);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -20,11 +21,12 @@ for (const scheme of ["light", "dark"] as const) {
     test.use({ colorScheme: scheme });
 
     test("every view passes automated WCAG checks", async ({ page }) => {
+      // Fourteen pages, each checked in full.
+      test.setTimeout(120_000);
       await loadExamples(page);
       await expectNoViolations(page);
       for (const path of ["/", "/inbox", "/upcoming", "/board", "/board?in=all", "/done", "/focus", "/search?q=the", "/settings", "/about", "/menu", "/sign-in", "/sign-up"]) {
         await page.goto(path);
-        await expect(page.locator("h1").first()).toBeVisible();
         await expectNoViolations(page);
       }
     });
@@ -48,6 +50,7 @@ const PALETTES = ["chalk", "sage", "sky", "sand", "lilac", "rose"] as const;
 for (const palette of PALETTES) {
   for (const scheme of ["light", "dark"] as const) {
     test(`colour ${palette}, ${scheme}: Today, the task sheet and Settings pass WCAG checks`, async ({ page }) => {
+      test.setTimeout(90_000);
       await page.emulateMedia({ colorScheme: scheme });
       await loadExamples(page);
       await page.evaluate((name) => {

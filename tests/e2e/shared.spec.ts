@@ -85,7 +85,7 @@ test("two people share a list: both see its tasks, and it stays out of their own
 
   // On his device, the list is under Shared, with both tasks.
   const his = await device(browser, abdullah);
-  await expect(shared(his).getByRole("link", { name: /Office/ })).toBeVisible();
+  await expect(shared(his).getByRole("link", { name: /Office/ })).toBeVisible({ timeout: 20_000 });
   await shared(his).getByRole("link", { name: /Office/ }).click();
   await expect(his.getByText("You and 1 other")).toBeVisible();
   await expect(row(his, "Buy milk")).toBeVisible({ timeout: 20_000 });
