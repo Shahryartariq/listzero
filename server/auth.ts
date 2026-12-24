@@ -13,6 +13,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { eq } from "drizzle-orm";
 import { confirmEmailChange, deleteAccount, resetPassword, signedUpAgain, verifyEmail, verifyNewEmail, type Mailer } from "./email";
 import type { ServerConfig } from "./env";
+import { clip } from "../src/lib/text";
 import * as schema from "./schema";
 import { checkRole, roleFor, signInMethodOf } from "./admin";
 import { deleteOwnedLists } from "./shared";
@@ -47,6 +48,10 @@ function requestTypeOf(token: string): string | null {
     return null;
   }
 }
+
+/** Names go into emails and to everyone in a shared list: one line, no longer than the app lets you type. */
+export const MAX_PERSON_NAME = 80;
+const tidyName = (name: unknown) => (typeof name === "string" ? clip(name.replace(/\s+/g, " ").trim(), MAX_PERSON_NAME).trim() : "");
 
 /** Where a reset link asked for by a repeated sign-up lands: the same page, marked so the email can say why. */
 const AFTER_SIGN_UP = "/reset-password?from=sign-up";
@@ -169,7 +174,7 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
         create: {
           // ADMIN_EMAILS decides, whatever role a request asked for.
           before: async (user) => ({
-            data: { ...user, role: roleFor(user, config.adminEmails, config.verificationRequired) },
+            data: { ...user, name: tidyName(user.name), role: roleFor(user, config.adminEmails, config.verificationRequired) },
           }),
         },
         update: {
@@ -177,6 +182,7 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
           // may change one: "Make admin" and its API are refused.
           before: async (data) => {
             if ("role" in data) return false;
+            if ("name" in data) return { data: { ...data, name: tidyName(data.name) } };
           },
           // A changed email can make someone an admin, or stop them being one.
           after: async (user) => {

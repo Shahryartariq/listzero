@@ -1,5 +1,7 @@
 // @vitest-environment node
+import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
+import { user } from "./schema";
 import { browser, linkFor, testApp } from "./testing";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -48,6 +50,21 @@ describe("signing up with an address that already has an account", () => {
     expect((await b.post("/api/auth/sign-in/email", { email: "owner@listzero.test", password: PASSWORD })).status).toBe(200);
     const other = browser(t.app);
     expect((await other.post("/api/auth/sign-in/email", { email: "owner@listzero.test", password: "the squatter's password 1" })).status).toBe(401);
+    await t.close();
+  });
+});
+
+describe("names", () => {
+  it("are kept short, whatever a request sends: they go in emails and to everyone in a shared list", async () => {
+    const t = await testApp();
+    await signUp(t, "long@listzero.test", "long", "N".repeat(5000));
+    const [row] = await t.db.select().from(user).where(eq(user.email, "long@listzero.test"));
+    expect(row?.name.length).toBeLessThanOrEqual(80);
+    const sam = await person(t, "sam");
+    await sam.post("/api/auth/update-user", { name: `Sam\n\n${"x".repeat(5000)}` });
+    const [after] = await t.db.select().from(user).where(eq(user.id, sam.id));
+    expect(after?.name.length).toBeLessThanOrEqual(80);
+    expect(after?.name).not.toContain("\n");
     await t.close();
   });
 });
