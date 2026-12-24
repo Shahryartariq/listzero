@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { COLOR_NAME, LIST_COLORS, type ListColor, type TaskList } from "../lib/types";
 import { Sheet } from "./Sheet";
+import { onOptionKeys, tabStop } from "./optionKeys";
 
 interface ListSheetProps {
   list?: TaskList;
@@ -50,7 +51,7 @@ export function ListSheet({ list, taken, onSave, onDelete, onClose }: ListSheetP
           <span className="label" id="list-color">
             Colour
           </span>
-          <div className="swatches" role="radiogroup" aria-labelledby="list-color">
+          <div className="swatches" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="list-color">
             {LIST_COLORS.map((c) => (
               <button
                 key={c}
@@ -58,6 +59,7 @@ export function ListSheet({ list, taken, onSave, onDelete, onClose }: ListSheetP
                 role="radio"
                 className="swatch"
                 aria-checked={color === c}
+                tabIndex={tabStop(color === c)}
                 aria-label={COLOR_NAME[c]}
                 title={COLOR_NAME[c]}
                 onClick={() => setColor(c)}

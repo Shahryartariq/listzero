@@ -206,3 +206,47 @@ test.describe("offline", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("How Listzero works");
   });
 });
+
+test.describe("choosing with the keyboard", () => {
+  test.skip(({ isMobile }) => isMobile, "Arrow keys are for keyboards.");
+
+  test("each group of options is one Tab stop, and the arrow keys choose", async ({ page }) => {
+    await page.goto("/settings");
+    const modes = page.getByRole("radiogroup", { name: "Light or dark" });
+    await modes.getByRole("radio", { name: "Match my device" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(modes.getByRole("radio", { name: "Light" })).toBeFocused();
+    await expect(modes.getByRole("radio", { name: "Light" })).toBeChecked();
+    await page.keyboard.press("End");
+    await expect(modes.getByRole("radio", { name: "Dark" })).toBeChecked();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    // Past the last comes the first.
+    await page.keyboard.press("ArrowDown");
+    await expect(modes.getByRole("radio", { name: "Match my device" })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("radiogroup", { name: "Text size" }).getByRole("radio", { name: "Normal" })).toBeFocused();
+    const stops = await page.getByRole("radiogroup").evaluateAll((groups) =>
+      groups.map((g) => [...g.querySelectorAll<HTMLElement>('[role="radio"]')].filter((r) => r.tabIndex === 0).length),
+    );
+    expect(stops.length).toBeGreaterThanOrEqual(6);
+    expect(stops.every((n) => n === 1)).toBe(true);
+  });
+
+  test("the Display sheet and a list's colours work the same way", async ({ page }) => {
+    await page.goto("/inbox");
+    await page.getByRole("button", { name: /^Display/ }).click();
+    const layouts = page.getByRole("radiogroup", { name: "Layout" });
+    await layouts.getByRole("radio", { checked: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(layouts.getByRole("radio").nth(1)).toBeChecked();
+    await expect(layouts.getByRole("radio").nth(1)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "New list" }).first().click();
+    const colours = page.getByRole("radiogroup", { name: "Colour" });
+    await colours.getByRole("radio", { checked: true }).focus();
+    await page.keyboard.press("Home");
+    await expect(colours.getByRole("radio").first()).toBeChecked();
+    await page.keyboard.press("ArrowLeft");
+    await expect(colours.getByRole("radio").last()).toBeChecked();
+  });
+});

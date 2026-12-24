@@ -13,6 +13,7 @@ import { exampleData } from "../lib/examples";
 import { emptyData, type AppData } from "../lib/types";
 import { useStore } from "../state/store-context";
 import { usePageTitle } from "../state/usePageTitle";
+import { onOptionKeys, tabStop } from "../components/optionKeys";
 
 export function Settings() {
   const accounts = useAccountConfig()?.accounts === true;
@@ -93,12 +94,13 @@ export function Settings() {
         <span className="setting__name" id="calm-label">
           Motion
         </span>
-        <div className="seg" role="radiogroup" aria-labelledby="calm-label">
+        <div className="seg" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="calm-label">
           <button
             type="button"
             role="radio"
             className="seg__opt"
             aria-checked={!settings.calm}
+            tabIndex={tabStop(!settings.calm)}
             onClick={() => store.updateSettings({ calm: false })}
           >
             Small animations
@@ -108,6 +110,7 @@ export function Settings() {
             role="radio"
             className="seg__opt"
             aria-checked={settings.calm}
+            tabIndex={tabStop(settings.calm)}
             onClick={() => store.updateSettings({ calm: true })}
           >
             None
@@ -120,12 +123,13 @@ export function Settings() {
         <span className="setting__name" id="quiet-label">
           Task rows show
         </span>
-        <div className="seg" role="radiogroup" aria-labelledby="quiet-label">
+        <div className="seg" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="quiet-label">
           <button
             type="button"
             role="radio"
             className="seg__opt"
             aria-checked={!settings.quiet}
+            tabIndex={tabStop(!settings.quiet)}
             onClick={() => store.updateSettings({ quiet: false })}
           >
             Name and details
@@ -135,6 +139,7 @@ export function Settings() {
             role="radio"
             className="seg__opt"
             aria-checked={settings.quiet}
+            tabIndex={tabStop(settings.quiet)}
             onClick={() => store.updateSettings({ quiet: true })}
           >
             Name only
@@ -200,12 +205,13 @@ export function Settings() {
         <span className="setting__name" id="count-label">
           Visit counting
         </span>
-        <div className="seg" role="radiogroup" aria-labelledby="count-label">
+        <div className="seg" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="count-label">
           <button
             type="button"
             role="radio"
             className="seg__opt"
             aria-checked={settings.analytics}
+            tabIndex={tabStop(settings.analytics)}
             onClick={() => store.updateSettings({ analytics: true })}
           >
             On
@@ -215,6 +221,7 @@ export function Settings() {
             role="radio"
             className="seg__opt"
             aria-checked={!settings.analytics}
+            tabIndex={tabStop(!settings.analytics)}
             onClick={() => store.updateSettings({ analytics: false })}
           >
             Off

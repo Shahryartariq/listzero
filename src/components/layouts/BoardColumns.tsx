@@ -8,6 +8,7 @@ import { useOpenTask } from "../../state/useOpenTask";
 import { Icon } from "../Icon";
 import { Confirm } from "../Sheet";
 import { Zero } from "../TaskRow";
+import { onOptionKeys, tabStop } from "../optionKeys";
 
 const COLUMNS: { id: BoardColumn; title: string; empty: string }[] = [
   { id: "todo", title: "To do", empty: "Nothing waiting." },
@@ -67,7 +68,7 @@ export function BoardColumns({ todo, doing, done, showDay, pullToToday = false }
 
   return (
     <>
-      <div className="seg board__tabs" role="tablist" aria-label="Column">
+      <div className="seg board__tabs" role="tablist" onKeyDown={onOptionKeys} aria-label="Column">
         {COLUMNS.map((c) => (
           <button
             key={c.id}
@@ -75,6 +76,7 @@ export function BoardColumns({ todo, doing, done, showDay, pullToToday = false }
             role="tab"
             className="seg__opt"
             aria-selected={shown === c.id}
+            tabIndex={tabStop(shown === c.id)}
             aria-controls={`column-${c.id}`}
             onClick={() => setShown(c.id)}
           >
