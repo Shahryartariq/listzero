@@ -58,7 +58,15 @@ jobs:
           awk -v v="$VERSION" '
             /^## / { found = (index($0, "## " v " ") == 1 || $0 == "## " v); next }
             found { print }
-          ' CHANGELOG.md > notes.md
+          ' CHANGELOG.md > section.md
+          # GitHub shows every line break in release notes, so lines wrapped in the changelog are joined again.
+          awk '
+            function flush() { if (line != "") print line; line = "" }
+            /^$/ || /^#/ { flush(); print; next }
+            /^- / { flush(); line = $0; next }
+            { sub(/^ +/, ""); line = (line == "" ? $0 : line " " $0) }
+            END { flush() }
+          ' section.md > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then
             echo "::error::CHANGELOG.md has no section for $VERSION"
             exit 1
