@@ -36,7 +36,7 @@ Listzero is built around those three moments.
   <img src="docs/table-dark.png" width="49%" alt="Table layout in the Sky palette, dark mode: sortable columns" />
 </p>
 
-![Sharing a list: people with access, their roles, and who else can open it](docs/share-dialog.png)
+![Sharing a list: who has joined, who is still invited, their roles, and who else can join](docs/share-dialog.png)
 
 ![The six colour palettes: Chalk, Sage, Sky, Sand, Lilac and Rose, in light and dark](docs/palettes.png)
 
@@ -72,8 +72,9 @@ Listzero is built around those three moments.
 - **Phone gestures:** swipe a task right to finish it, left to choose its day; a long press starts selecting.
 - **Select several tasks** (Ctrl- or Shift-click, or a long press) and give them a day or a list, finish or delete
   them together, with one Undo.
-- **Reminders** at a task's time or a little before: inside the app while it is open, and as notifications on a
-  closed app for signed-in accounts (Web Push). They stop on a device as soon as it is signed out, from anywhere.
+- **Reminders** at a task's time or a little before: inside the app while it is open. For signed-in accounts they
+  can also reach a closed app as notifications (Web Push), once the [server is set up for it](#reminders-when-the-app-is-closed-optional).
+  They stop on a device as soon as it is signed out, from anywhere.
 - **Add from anywhere:** the installed app's icon has "Add a task", and other apps can Share to Listzero.
 - **Board:** a Kanban view with To do, Doing and Done today. Move cards with the buttons on each card or by
   dragging; show today's tasks, the Inbox, one list or everything. More than three in Doing gets a gentle note,
