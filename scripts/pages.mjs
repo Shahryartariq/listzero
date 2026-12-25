@@ -21,7 +21,7 @@ const SITE = "https://listzero.vercel.app";
  */
 const CHANGED = {
   "/": "2026-12-23", // src/views/Landing.tsx, index.html
-  "/about": "2026-12-23", // src/views/About.tsx
+  "/about": "2026-12-25", // src/views/About.tsx
 };
 
 /** Replaces exactly one match, and fails the build if the page no longer has it. */

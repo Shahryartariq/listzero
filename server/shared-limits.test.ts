@@ -61,7 +61,25 @@ describe("limits of a shared list", () => {
     await t.close();
   });
 
-  it("nobody is put in more lists than one person may have: the invite waits until there is room", async () => {
+  it("someone invited has their place in a full list, by the invite or by the link", async () => {
+    const t = await testApp();
+    const sherry = await person(t, "sherry");
+    const ali = await person(t, "ali");
+    const zara = await person(t, "zara");
+    const listId = await newList(sherry);
+    await sherry.post("/api/shared/update", { listId, access: "link" });
+    for (const p of [ali, zara]) await sherry.post("/api/shared/invite", { listId, email: p.email });
+    await fill(t, listId, MAX_PEOPLE - 3);
+    const [list] = await t.db.select().from(sharedList).where(eq(sharedList.id, listId));
+    const late = await person(t, "late");
+    expect((await late.post("/api/shared/join", { token: list!.linkToken })).status).toBe(409);
+    expect((await ali.post("/api/shared/accept", { listId })).status).toBe(200);
+    expect((await zara.post("/api/shared/join", { token: list!.linkToken })).status).toBe(200);
+    expect(await t.db.select().from(sharedMember).where(eq(sharedMember.listId, listId))).toHaveLength(MAX_PEOPLE);
+    await t.close();
+  });
+
+  it("nobody gets into more lists than one person may have: the invite waits until there is room", async () => {
     const t = await testApp();
     const sherry = await person(t, "sherry");
     const busy = await person(t, "busy");
@@ -74,10 +92,10 @@ describe("limits of a shared list", () => {
     // The same answer as for anyone else.
     expect((await sherry.post("/api/shared/invite", { listId, email: busy.email })).data?.status).toBe("sent");
     const inIt = () => t.db.select().from(sharedMember).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, busy.id)));
-    await busy.post("/api/shared/sync", { cursors: {}, changes: [] });
+    expect((await busy.post("/api/shared/accept", { listId })).status).toBe(409);
     expect(await inIt()).toHaveLength(0);
     await busy.post("/api/shared/leave", { listId: lists[0]!.id });
-    await busy.post("/api/shared/sync", { cursors: {}, changes: [] });
+    expect((await busy.post("/api/shared/accept", { listId })).status).toBe(200);
     expect(await inIt()).toHaveLength(1);
     await t.close();
   });
@@ -88,7 +106,10 @@ describe("limits of a shared list", () => {
     const ali = await person(t, "ali");
     const zara = await person(t, "zara");
     const listId = await newList(sherry);
-    for (const p of [ali, zara]) await sherry.post("/api/shared/invite", { listId, email: p.email });
+    for (const p of [ali, zara]) {
+      await sherry.post("/api/shared/invite", { listId, email: p.email });
+      await p.post("/api/shared/accept", { listId });
+    }
     await Promise.allSettled([
       changeMember(t.db, sherry.id, { listId, userId: ali.id, role: "owner" }),
       changeMember(t.db, sherry.id, { listId, userId: zara.id, role: "owner" }),

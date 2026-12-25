@@ -179,11 +179,11 @@ export const deleteAccount = (name: string, url: string) => ({
 });
 
 export const shareInvite = (from: string, listName: string, url: string) => ({
-  subject: `${from || "Someone"} shared "${listName}" with you on Listzero`,
+  subject: `${from || "Someone"} invited you to "${listName}" on Listzero`,
   ...layout({
-    heading: `"${listName}" is shared with you`,
-    body: `${from || "Someone"} added you to the list "${listName}" on Listzero. Sign in with this email address to see it under Shared with me.`,
-    action: "Open the list",
+    heading: `You're invited to "${listName}"`,
+    body: `${from || "Someone"} wants to share the list "${listName}" with you on Listzero. Sign in with this email address to join or decline.`,
+    action: "See the invite",
     url,
     footer: "If you weren't expecting this, you can ignore this email. Nobody can see your own tasks.",
   }),

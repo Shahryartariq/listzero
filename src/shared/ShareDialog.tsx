@@ -10,7 +10,7 @@ import { callShared, type Person, type SharedList } from "./space";
 const ROLE_NAME = { owner: "Owner", edit: "Can edit", view: "Can view" } as const;
 
 /**
- * Sharing a list, the way Google Drive shares a file: add people by email with a role, change or
+ * Sharing a list, the way Google Drive shares a file: invite people by email with a role, change or
  * remove them, and choose who can join: only people added ("Restricted"), or anyone with the link.
  * People who aren't the owner see who is in the list and can leave it.
  */
@@ -179,7 +179,7 @@ export function ShareDialog({ list, onClose }: { list: SharedList; onClose(): vo
                   onChange={(access) => void act("update", { access })}
                 />
                 <span className="hint">
-                  {list.access === "link" ? "Anyone signed in with the link can join." : "Only people added can open it."}
+                  {list.access === "link" ? "Anyone signed in with the link can join." : "Only people you invite can join."}
                 </span>
               </div>
               {list.access === "link" && (
@@ -215,7 +215,7 @@ export function ShareDialog({ list, onClose }: { list: SharedList; onClose(): vo
       {confirm === "leave" && (
         <Confirm
           title={`Leave “${list.name}”?`}
-          body="It leaves your sidebar. The others keep it, and someone can add you again."
+          body="It leaves your sidebar. The others keep it, and the owner can invite you again."
           confirmLabel="Leave list"
           onClose={() => setConfirm(null)}
           onConfirm={() => void act("leave", {}).then((ok) => ok && navigate("/today"))}

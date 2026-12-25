@@ -20,7 +20,7 @@ Listzero is a single-page web app. Every visitor starts with an empty list of th
 - Price: free. No ads. No sign-up needed.
 - Without an account: tasks are kept in the browser's local storage on the visitor's device and are never sent to a server. A backup file can be saved and loaded in Settings.
 - With an account (optional): tasks and lists are also kept on Listzero's server and sync between devices, including changes made offline. Sign in with email, Google or a passkey.
-- Shared lists (with an account): share a list with a few people by email or link. Each person can edit or only view, and tasks show who is on them.
+- Shared lists (with an account): share a list with a few people by email or link; someone invited chooses to join or decline. Each person can edit or only view, and tasks show who is on them.
 - Reminders: at a task's time or a little before, while Listzero is open. With an account, they can also reach a closed app as notifications.
 - Plan my day: goes through leftover and Inbox tasks one at a time.
 - Views: Inbox, Today, Upcoming, Board (To do, Doing, Done), Done, Focus (one task at a time with a timer), Search, and lists.

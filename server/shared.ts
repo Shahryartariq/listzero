@@ -4,7 +4,8 @@
  *
  * - A list has one owner, and members who can edit or only view. Only the owner changes who is in
  *   it, how it is shared, its name and colour, or deletes it.
- * - Access is "restricted" (people added by email) or "link" (anyone signed in who opens the link
+ * - Someone invited by email is in the list only once they accept. Until then the invite keeps their place.
+ * - Access is "restricted" (people invited by email) or "link" (anyone signed in who opens the link
  *   joins, with the link's role).
  * - Its tasks are stored once. Every change gets the list's next number (`rev`), and each member's
  *   app asks for what changed after the number it last saw, list by list.
@@ -15,7 +16,8 @@
  * Every function checks the person's role itself; app.ts only makes sure someone is signed in.
  */
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { MAX_TASKS, readTask } from "../src/lib/backup";
 import { clip } from "../src/lib/text";
 import { REPLY_CHARS, upTo } from "../src/lib/batch";
@@ -149,21 +151,80 @@ async function readLists(db: Database, userId: string, site: string): Promise<{ 
   });
 }
 
+/** Who is asking: invites are to an email address, and count only once it is confirmed. */
+export interface Me {
+  id: string;
+  email: string;
+  verified: boolean;
+}
+
+/** An invite waiting for this person's answer. */
+export interface InviteInfo {
+  listId: string;
+  name: string;
+  color: ListColor;
+  role: "edit" | "view";
+  /** The owner's name: only the owner invites. */
+  from: string;
+}
+
+const addressOf = (me: Me) => me.email.trim().toLowerCase();
+
 /**
- * People invited by email before they had an account join when they first sync with a confirmed
- * email address that matches. Until it is confirmed, anyone could claim the address. An invite waits
- * while the person is in as many lists as one person may have.
+ * The lists this person is invited to and hasn't answered yet. Nothing about a list is in their app
+ * until they accept, except this. Until their address is confirmed anyone could claim it, so they
+ * see none.
  */
-export async function claimInvites(db: Database, userId: string, email: string, verified: boolean): Promise<void> {
-  if (!verified) return;
-  const address = email.trim().toLowerCase();
-  const waiting = await db.select().from(sharedInvite).where(eq(sharedInvite.email, address)).orderBy(asc(sharedInvite.createdAt));
-  if (waiting.length === 0) return;
-  const room = Math.max(0, MAX_SHARED_LISTS - (await countLists(db, userId)));
-  for (const invite of waiting.slice(0, room)) {
-    await db.insert(sharedMember).values({ listId: invite.listId, userId, role: invite.role }).onConflictDoNothing();
-    await db.delete(sharedInvite).where(and(eq(sharedInvite.listId, invite.listId), eq(sharedInvite.email, address)));
+export async function invitesFor(db: Database, me: Me): Promise<InviteInfo[]> {
+  if (!me.verified) return [];
+  const owner = alias(sharedMember, "owner");
+  const already = alias(sharedMember, "already");
+  const rows = await db
+    .select({ listId: sharedList.id, name: sharedList.name, color: sharedList.color, role: sharedInvite.role, from: user.name })
+    .from(sharedInvite)
+    .innerJoin(sharedList, eq(sharedList.id, sharedInvite.listId))
+    .innerJoin(owner, and(eq(owner.listId, sharedInvite.listId), eq(owner.role, "owner")))
+    .innerJoin(user, eq(user.id, owner.userId))
+    .leftJoin(already, and(eq(already.listId, sharedInvite.listId), eq(already.userId, me.id)))
+    .where(and(eq(sharedInvite.email, addressOf(me)), isNull(already.userId)))
+    .orderBy(asc(sharedInvite.createdAt));
+  return rows.map((r) => ({ ...r, color: readColor(r.color), role: r.role === "view" ? "view" : "edit" }));
+}
+
+const inviteOf = (listId: string, me: Me) => and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, addressOf(me)));
+
+/** The role this person is invited with, or null when no invite waits for them. */
+async function invitedRole(db: Database, listId: string, me: Me): Promise<"edit" | "view" | null> {
+  if (!me.verified) return null;
+  const [row] = await db.select({ role: sharedInvite.role }).from(sharedInvite).where(inviteOf(listId, me));
+  return row ? (row.role === "view" ? "view" : "edit") : null;
+}
+
+/** Puts someone who said yes in the list, in the place their invite kept if they had one. */
+async function enter(tx: Database, listId: string, me: Me, role: "edit" | "view"): Promise<void> {
+  if ((await countLists(tx, me.id)) >= MAX_SHARED_LISTS) {
+    throw new SharedError(409, "LIMIT", `You can be in at most ${MAX_SHARED_LISTS} shared lists`);
   }
+  await tx.insert(sharedMember).values({ listId, userId: me.id, role }).onConflictDoNothing();
+  if (me.verified) await tx.delete(sharedInvite).where(inviteOf(listId, me));
+}
+
+/** Says yes to an invite: the list joins the person's others. */
+export async function acceptInvite(db: Database, me: Me, body: Record<string, unknown>): Promise<void> {
+  const listId = readListId(body.listId);
+  await inTurn(db, listId, async (tx) => {
+    // Already in, for example accepted on another device a moment ago.
+    if (await roleOf(tx, listId, me.id)) return;
+    const role = await invitedRole(tx, listId, me);
+    if (!role) throw new SharedError(404, "NOT_FOUND", "This invite was cancelled");
+    await enter(tx, listId, me, role);
+  });
+}
+
+/** Says no to an invite: it goes away, for the owner too. They can send another. */
+export async function declineInvite(db: Database, me: Me, body: Record<string, unknown>): Promise<void> {
+  const listId = readListId(body.listId);
+  if (me.verified) await db.delete(sharedInvite).where(inviteOf(listId, me));
 }
 
 async function countLists(db: Database, userId: string): Promise<number> {
@@ -238,9 +299,9 @@ export async function updateList(db: Database, userId: string, body: Record<stri
 }
 
 /**
- * Adds someone by email. With an account (and a confirmed address) they are in at once and the
- * list shows under "Shared with me"; without one, the invite waits for them. Either way the reply is
- * the same, so this can't be used to find out who has an account. Returns the address to email.
+ * Invites someone by email. The invite waits until they accept or decline it, with an account or
+ * without one yet, so this can't be used to put a list in someone's app, or to find out who has an
+ * account. For someone already in the list it changes their role. Returns the address to email.
  */
 export async function invite(
   db: Database,
@@ -254,7 +315,7 @@ export async function invite(
     if (!EMAIL.test(email)) throw bad("That doesn't look like an email address");
     const role = isRole(body.role) ? body.role : "edit";
     const [person] = await tx
-      .select({ id: user.id, verified: user.emailVerified })
+      .select({ id: user.id })
       .from(user)
       .where(eq(sql`lower(${user.email})`, email));
 
@@ -268,13 +329,6 @@ export async function invite(
     // Someone already waiting has their place.
     if (!waiting && (await countPeople(tx, listId)) >= MAX_PEOPLE) {
       throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
-    }
-    // In as many lists as one person may have, the invite waits like one to a new address.
-    if (person?.verified && (await countLists(tx, person.id)) < MAX_SHARED_LISTS) {
-      await takeInviteSlot(tx, userId);
-      await tx.insert(sharedMember).values({ listId, userId: person.id, role }).onConflictDoNothing();
-      if (waiting) await tx.delete(sharedInvite).where(theirInvite);
-      return { email, listName: list.name };
     }
     // Asked again for someone still waiting: their role changes, and they get no second email the same day.
     if (waiting && Date.now() - new Date(waiting.createdAt).getTime() < 24 * HOUR) {
@@ -383,28 +437,34 @@ async function listByToken(db: Database, token: unknown) {
   return list;
 }
 
-/** What the join page shows before someone joins: the list's name and owner, if the link is on. */
-export async function peek(db: Database, userId: string, body: Record<string, unknown>) {
+/** What the join page shows before someone joins: the list's name and owner, if the link is on or they are invited. */
+export async function peek(db: Database, me: Me, body: Record<string, unknown>) {
   const list = await listByToken(db, body.token);
-  const role = await roleOf(db, list.id, userId);
-  if (!role && list.access !== "link") throw notFound();
+  const role = await roleOf(db, list.id, me.id);
+  const invited = role ? null : await invitedRole(db, list.id, me);
+  if (!role && !invited && list.access !== "link") throw notFound();
   const [owner] = await db
     .select({ name: user.name })
     .from(sharedMember)
     .innerJoin(user, eq(user.id, sharedMember.userId))
     .where(and(eq(sharedMember.listId, list.id), eq(sharedMember.role, "owner")));
-  return { listId: list.id, name: list.name, owner: owner?.name ?? "", role: role ?? (list.linkRole === "view" ? "view" : "edit"), member: role !== null };
+  return { listId: list.id, name: list.name, owner: owner?.name ?? "", role: role ?? invited ?? (list.linkRole === "view" ? "view" : "edit"), member: role !== null };
 }
 
-/** Joins with the link's role. Someone already in keeps their role. */
-export async function join(db: Database, userId: string, body: Record<string, unknown>): Promise<string> {
+/**
+ * Joins by link. Pressing Join there is the yes an invite asks for, so someone invited comes in with
+ * the role the owner chose for them, and isn't asked again. Someone already in keeps their role.
+ */
+export async function join(db: Database, me: Me, body: Record<string, unknown>): Promise<string> {
   const list = await listByToken(db, body.token);
-  if (await roleOf(db, list.id, userId)) return list.id;
-  if (list.access !== "link") throw notFound();
-  if ((await countLists(db, userId)) >= MAX_SHARED_LISTS) throw new SharedError(409, "LIMIT", `You can be in at most ${MAX_SHARED_LISTS} shared lists`);
   return inTurn(db, list.id, async (tx) => {
-    if ((await countPeople(tx, list.id)) >= MAX_PEOPLE) throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
-    await tx.insert(sharedMember).values({ listId: list.id, userId, role: list.linkRole === "view" ? "view" : "edit" }).onConflictDoNothing();
+    if (await roleOf(tx, list.id, me.id)) return list.id;
+    const invited = await invitedRole(tx, list.id, me);
+    if (!invited) {
+      if (list.access !== "link") throw notFound();
+      if ((await countPeople(tx, list.id)) >= MAX_PEOPLE) throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
+    }
+    await enter(tx, list.id, me, invited ?? (list.linkRole === "view" ? "view" : "edit"));
     return list.id;
   });
 }

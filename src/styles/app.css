@@ -504,6 +504,18 @@ a {
   display: none;
 }
 
+/* A list someone wants to share, waiting for a yes or no. */
+.nav__invite {
+  flex: none;
+  margin-left: auto;
+  padding: 0.05rem 0.5rem;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
 .side__tools {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -654,6 +666,20 @@ a {
 
   :root[data-sidebar="collapsed"] .side .nav__count:empty {
     display: none;
+  }
+
+  /* An invite becomes a dot on the icon; the word is still read out. */
+  :root[data-sidebar="collapsed"] .side .nav__invite {
+    position: absolute;
+    top: 0.3rem;
+    right: 0.35rem;
+    width: 0.6rem;
+    height: 0.6rem;
+    padding: 0;
+    overflow: hidden;
+    box-shadow: 0 0 0 2px var(--surface);
+    text-indent: 100%;
+    white-space: nowrap;
   }
 
   :root[data-sidebar="collapsed"] .side .sync-dot {
@@ -4345,6 +4371,22 @@ p > .sync-dot {
     color: var(--muted);
     font-size: 0.75rem;
     text-decoration: none;
+  }
+
+  .tabs__icon {
+    position: relative;
+    display: grid;
+  }
+
+  /* Something in the menu waits for an answer: an invite to a shared list. */
+  .tabs__dot {
+    position: absolute;
+    top: -0.1rem;
+    right: -0.3rem;
+    width: 0.55rem;
+    height: 0.55rem;
+    border-radius: 50%;
+    background: var(--ink);
   }
 
   .tabs__link[aria-current="page"] {

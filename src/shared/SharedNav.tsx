@@ -32,6 +32,13 @@ export function SharedNav() {
         </button>
       </div>
       <nav className="nav" aria-labelledby="shared-heading">
+        {space.invites.map((invite) => (
+          <NavLink key={invite.listId} to={`/shared/${invite.listId}`} className="nav__link" data-tip={`Invite: ${invite.name}`}>
+            <span className="dot" style={{ "--dot": `var(--c-${invite.color})` } as React.CSSProperties} />
+            <span className="nav__label">{invite.name}</span>
+            <span className="nav__invite">Invite</span>
+          </NavLink>
+        ))}
         {space.lists.map((list) => (
           <NavLink key={list.id} to={`/shared/${list.id}`} className="nav__link" data-tip={list.name}>
             <span className="dot" style={{ "--dot": `var(--c-${list.color})` } as React.CSSProperties} />
@@ -45,7 +52,7 @@ export function SharedNav() {
             </span>
           </NavLink>
         ))}
-        {space.lists.length === 0 && (
+        {space.lists.length + space.invites.length === 0 && (
           <p className="hint side__empty" style={{ padding: "0.25rem 0.6rem" }}>
             Lists you share with others.
           </p>
@@ -63,5 +70,20 @@ export function SharedNav() {
         />
       )}
     </div>
+  );
+}
+
+/** The phone's Menu tab, with a dot while an invite in there waits for an answer. */
+export function MenuTab() {
+  const invites = useSpace()?.invites.length ?? 0;
+  return (
+    <>
+      <span className="tabs__icon">
+        <Icon name="menu" size={22} />
+        {invites > 0 && <span className="tabs__dot" />}
+      </span>
+      Menu
+      {invites > 0 && <span className="sr-only">, {invites === 1 ? "1 invite" : `${invites} invites`}</span>}
+    </>
   );
 }

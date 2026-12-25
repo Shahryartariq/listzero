@@ -12,7 +12,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
   color: null, doing: false, createdAt: 1, completedAt: null, ...extra,
 });
 const space = (tasks: Task[], known: Task[]): Space => ({
-  userId: "me", lists: [list], tasks, cursors: { [L]: 3 }, known: Object.fromEntries(known.map((t) => [`${L}:${t.id}`, t])),
+  userId: "me", lists: [list], invites: [], tasks, cursors: { [L]: 3 }, known: Object.fromEntries(known.map((t) => [`${L}:${t.id}`, t])),
 });
 
 describe("shared lists on the device", () => {
@@ -42,6 +42,21 @@ describe("shared lists on the device", () => {
       ["b", "Task b"],
     ]);
     expect(pendingChanges(next)).toEqual([]);
+  });
+
+  it("an invite answered here is not brought back by a sync that left before the answer", () => {
+    const M = "22222222-2222-4222-8222-222222222222";
+    const invite = (listId: string) => ({ listId, name: "Trip", color: "blue" as const, role: "edit" as const, from: "Sam" });
+    const joined = { ...list, id: M };
+    const base = { ...space([], []), invites: [invite(M)] };
+    const reply = { lists: [list], items: {}, invites: [invite(M), invite("new")] };
+    // Declined meanwhile; then accepted meanwhile; then not answered.
+    expect(applyReply({ ...base, invites: [] }, base, reply).invites.map((i) => i.listId)).toEqual(["new"]);
+    const accepted = applyReply({ ...base, invites: [], lists: [list, joined] }, base, reply);
+    expect([accepted.invites.map((i) => i.listId), accepted.lists.map((l) => l.id)]).toEqual([["new"], [L, M]]);
+    expect(applyReply(base, base, reply).invites.map((i) => i.listId)).toEqual([M, "new"]);
+    // Cancelled by the owner: gone here too.
+    expect(applyReply(base, base, { lists: [list], items: {}, invites: [] }).invites).toEqual([]);
   });
 
   it("takes in what others changed, and keeps fields edited here while the request was away", () => {

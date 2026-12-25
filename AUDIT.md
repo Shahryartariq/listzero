@@ -104,7 +104,7 @@ the one gap; it is A-01.)
 
 | Feature | Why | Effort | Decision |
 | --- | --- | --- | --- |
-| Accept or decline a shared list | Today, being added puts the list in your sidebar at once. | 1 to 2 days | A product decision that is still open. Not built. |
+| Accept or decline a shared list | Today, being added puts the list in your sidebar at once. | 1 to 2 days | Built after this audit, on 25 December. |
 | Clear out old deleted rows | Keeps the database small over the years (A-26). | 1 day | Proposal below. |
 | Reminders for shared tasks | Only your own tasks remind you. | 2 days | Proposal below. |
 
@@ -112,7 +112,7 @@ Tags, nested lists, comments and attachments are left out of the product on purp
 
 ## Proposals
 
-**Accepting an invite (1 to 2 days).** An invited person sees "Sam invited you to Office" with Join and Decline, and
+**Accepting an invite (1 to 2 days). Built since.** An invited person sees "Sam invited you to Office" with Join and Decline, and
 the list joins their sidebar only after Join. Everyone would then go through the waiting-invite path that already
 exists for people without an account. Recommended: yes, since today anyone who knows your address can put a list in
 your sidebar.

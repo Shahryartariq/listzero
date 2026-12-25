@@ -24,6 +24,7 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 
 - Share a list with a few people. Make a new shared list, or move one of your own lists there with its tasks.
 - A Share dialog like Google Drive's: add people by email, or let anyone with the link join (after signing in).
+  Someone invited chooses to join or decline before the list shows in their app.
   Each person can edit or only view. The owner can change roles, remove people, hand the list on, make a new link
   or delete the list for everyone.
 - Start means "I'm on it": the others see who is on a task, and finished tasks show who finished them. A task

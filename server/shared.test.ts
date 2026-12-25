@@ -24,6 +24,7 @@ async function person(t: T, name: string) {
 const task = (id: string, extra: Record<string, unknown> = {}) => ({ id, title: `Task ${id}`, ...extra });
 
 interface Reply {
+  invites: { listId: string; name: string; role: string; from: string }[];
   lists: { id: string; name: string; role: string; link: string | null; people: { id: string; role: string }[]; invited: { email: string }[] }[];
   items: Record<string, { cursor: number; changes: { id: string; data: Record<string, unknown> | null }[] }>;
   failed?: Record<string, string>;
@@ -44,8 +45,14 @@ async function newList(b: B, name = "Office", tasks: unknown[] = []) {
   return r.data?.listId as string;
 }
 
+/** The owner invites someone, and they say yes. */
+async function add(owner: B, listId: string, who: B & { email: string }, role = "edit") {
+  expect((await owner.post("/api/shared/invite", { listId, email: who.email, role })).status).toBe(200);
+  expect((await who.post("/api/shared/accept", { listId })).status).toBe(200);
+}
+
 describe("shared lists", () => {
-  it("only members see a list; the owner adds people by email, and they can edit", async () => {
+  it("only members see a list; the owner invites people by email, and once they accept they can edit", async () => {
     const t = await testApp();
     const sherry = await person(t, "sherry");
     const abdullah = await person(t, "abdullah");
@@ -64,6 +71,14 @@ describe("shared lists", () => {
     expect(t.outbox.at(-1)?.to).toBe("abdullah@listzero.test");
     expect(t.outbox.at(-1)?.subject).toContain("Office");
 
+    // Until he says yes he sees who invites him to what, and nothing in it; and he can't write into it.
+    const asked = await syncOf(abdullah, [{ listId, id: "early", data: task("early") }]);
+    expect(asked).toMatchObject({ lists: [], items: {}, invites: [{ listId, name: "Office", role: "edit", from: "sherry" }] });
+    const waiting = (await syncOf(sherry)).lists[0]!;
+    expect([waiting.people.length, waiting.invited.map((i) => i.email)]).toEqual([1, [abdullah.email]]);
+    const accepted = await abdullah.post("/api/shared/accept", { listId });
+    expect(accepted.data).toMatchObject({ lists: [{ id: listId }], invites: [] });
+
     const his = await syncOf(abdullah, [{ listId, id: "b", data: task("b") }]);
     expect(his.lists.map((l) => [l.name, l.role])).toEqual([["Office", "edit"]]);
     // Only the owner gets the link.
@@ -72,7 +87,7 @@ describe("shared lists", () => {
     t.close();
   });
 
-  it("an invite to an address with no account waits, and is taken up once that address is confirmed", async () => {
+  it("an invite to an address with no account waits, and shows once that address is confirmed", async () => {
     const t = await testApp();
     const sherry = await person(t, "sherry");
     const listId = await newList(sherry);
@@ -82,9 +97,56 @@ describe("shared lists", () => {
     expect((reply.data?.lists as Reply["lists"])[0]?.invited).toEqual([{ email: "newbie@listzero.test", role: "view" }]);
 
     const newbie = await person(t, "newbie");
+    const first = await syncOf(newbie);
+    expect(first.lists).toEqual([]);
+    expect(first.invites.map((i) => [i.name, i.role])).toEqual([["Office", "view"]]);
+    await newbie.post("/api/shared/accept", { listId });
     const lists = (await syncOf(newbie)).lists;
     expect(lists.map((l) => [l.name, l.role])).toEqual([["Office", "view"]]);
     expect((await syncOf(sherry)).lists[0]?.invited).toEqual([]);
+    t.close();
+  });
+
+  it("someone invited can decline: the invite is gone for both, and the owner can invite them again", async () => {
+    const t = await testApp();
+    const sherry = await person(t, "sherry");
+    const abdullah = await person(t, "abdullah");
+    const stranger = await person(t, "stranger");
+    const listId = await newList(sherry);
+    await sherry.post("/api/shared/invite", { listId, email: abdullah.email });
+    // Only the person invited can answer.
+    expect((await stranger.post("/api/shared/accept", { listId })).status).toBe(404);
+    expect((await stranger.post("/api/shared/decline", { listId })).status).toBe(200);
+    expect((await syncOf(abdullah)).invites).toHaveLength(1);
+
+    expect((await abdullah.post("/api/shared/decline", { listId })).data).toMatchObject({ lists: [], invites: [] });
+    expect((await syncOf(sherry)).lists[0]).toMatchObject({ people: [{ id: sherry.id }], invited: [] });
+    expect((await abdullah.post("/api/shared/accept", { listId })).status).toBe(404);
+
+    await add(sherry, listId, abdullah);
+    // Saying yes twice (two devices) is fine; saying no after that changes nothing.
+    expect((await abdullah.post("/api/shared/accept", { listId })).status).toBe(200);
+    await abdullah.post("/api/shared/decline", { listId });
+    expect((await syncOf(abdullah)).lists).toHaveLength(1);
+
+    // An invite the owner cancels can't be accepted anymore.
+    await sherry.post("/api/shared/invite", { listId, email: stranger.email });
+    await sherry.post("/api/shared/member", { listId, email: stranger.email });
+    expect((await stranger.post("/api/shared/accept", { listId })).status).toBe(404);
+    t.close();
+  });
+
+  it("an address that isn't confirmed sees no invites and can't answer them", async () => {
+    const t = await testApp();
+    const sherry = await person(t, "sherry");
+    const abdullah = await person(t, "abdullah");
+    const listId = await newList(sherry);
+    await sherry.post("/api/shared/invite", { listId, email: abdullah.email });
+    await t.db.execute(sql`update "user" set email_verified = false where id = ${abdullah.id}`);
+    expect((await syncOf(abdullah)).invites).toEqual([]);
+    expect((await abdullah.post("/api/shared/accept", { listId })).status).toBe(404);
+    await abdullah.post("/api/shared/decline", { listId });
+    expect((await syncOf(sherry)).lists[0]?.invited).toHaveLength(1);
     t.close();
   });
 
@@ -137,7 +199,7 @@ describe("shared lists", () => {
     const sherry = await person(t, "sherry");
     const viewer = await person(t, "viewer");
     const listId = await newList(sherry, "Office", [task("a")]);
-    await sherry.post("/api/shared/invite", { listId, email: viewer.email, role: "view" });
+    await add(sherry, listId, viewer, "view");
     await syncOf(viewer, [{ listId, id: "a", data: task("a", { title: "Changed" }), fields: ["title"] }, { listId, id: "z", data: task("z") }]);
     const now = tasksIn(await syncOf(sherry), listId);
     expect(now.a?.title).toBe("Task a");
@@ -151,7 +213,7 @@ describe("shared lists", () => {
     const sherry = await person(t, "sherry");
     const abdullah = await person(t, "abdullah");
     const listId = await newList(sherry, "Office", [task("a")]);
-    await sherry.post("/api/shared/invite", { listId, email: abdullah.email });
+    await add(sherry, listId, abdullah);
 
     // Abdullah presses Start; a device can't say someone else did.
     await syncOf(abdullah, [{ listId, id: "a", data: task("a", { doing: true, doingBy: sherry.id }), fields: ["doing"] }]);
@@ -198,6 +260,17 @@ describe("shared lists", () => {
     expect((await abdullah.post("/api/shared/join", { token })).status).toBe(200);
     expect((await syncOf(abdullah)).lists[0]?.role).toBe("view");
 
+    // Someone invited who opens the link and joins has said yes: they aren't asked again, and the
+    // role is the one the owner chose for them. Their invite kept their place.
+    const guest = await person(t, "guest");
+    await sherry.post("/api/shared/invite", { listId, email: guest.email, role: "edit" });
+    await sherry.post("/api/shared/update", { listId, access: "restricted" });
+    expect((await guest.post("/api/shared/peek", { token })).data).toMatchObject({ role: "edit", member: false });
+    expect((await guest.post("/api/shared/join", { token })).status).toBe(200);
+    expect(await syncOf(guest)).toMatchObject({ invites: [], lists: [{ id: listId, role: "edit" }] });
+    expect((await syncOf(sherry)).lists[0]?.invited).toEqual([]);
+    await sherry.post("/api/shared/update", { listId, access: "link" });
+
     await sherry.post("/api/shared/update", { listId, newLink: true });
     const late = await person(t, "late");
     expect((await late.post("/api/shared/join", { token })).status).toBe(404);
@@ -211,7 +284,7 @@ describe("shared lists", () => {
     const sherry = await person(t, "sherry");
     const abdullah = await person(t, "abdullah");
     const listId = await newList(sherry);
-    await sherry.post("/api/shared/invite", { listId, email: abdullah.email });
+    await add(sherry, listId, abdullah);
 
     expect((await abdullah.post("/api/shared/delete", { listId })).status).toBe(403);
     expect((await abdullah.post("/api/shared/member", { listId, userId: sherry.id, remove: true })).status).toBe(403);
@@ -276,9 +349,9 @@ describe("shared lists", () => {
     const sherry = await person(t, "sherry");
     const abdullah = await person(t, "abdullah");
     const office = await newList(sherry, "Office", [task("a")]);
-    await sherry.post("/api/shared/invite", { listId: office, email: abdullah.email });
+    await add(sherry, office, abdullah);
     const home = await newList(abdullah, "Home");
-    await abdullah.post("/api/shared/invite", { listId: home, email: sherry.email });
+    await add(abdullah, home, sherry);
 
     expect((await sherry.post("/api/auth/delete-user", { callbackURL: "/today" })).status).toBe(200);
     await sherry.visit(linkFor(t.outbox, sherry.email));

@@ -33,9 +33,20 @@ export interface SharedList {
   invited: { email: string; role: "edit" | "view" }[];
 }
 
+/** A list someone wants to share with this person, waiting for their yes or no. */
+export interface SharedInvite {
+  listId: string;
+  name: string;
+  color: ListColor;
+  role: "edit" | "view";
+  /** Who invites them. */
+  from: string;
+}
+
 export interface Space {
   userId: string;
   lists: SharedList[];
+  invites: SharedInvite[];
   tasks: Task[];
   /** The last change number seen, list by list. */
   cursors: Record<string, number>;
@@ -52,6 +63,8 @@ export interface SharedChange {
 
 export interface SharedReply {
   lists: SharedList[];
+  /** Left out by a server from before invites were asked about. */
+  invites?: SharedInvite[];
   items: Record<string, { cursor: number; changes: { id: string; data: Task | null }[]; more: boolean; reset: boolean }>;
   /** Lists that could not be synced this time, with why, while the others were. */
   failed?: Record<string, string>;
@@ -106,6 +119,7 @@ if (typeof window !== "undefined") {
 
 /** Puts a new state in place, keeps it on the device, and tells the screen. */
 export function setSpace(next: Space | null) {
+  if (next?.userId !== space?.userId) checked = false;
   space = next;
   if (next) {
     try {
@@ -170,7 +184,22 @@ export function useSpaceLoading(): boolean {
   return config.accounts === true && !known;
 }
 
-const emptySpace = (userId: string): Space => ({ userId, lists: [], tasks: [], cursors: {}, known: {} });
+/** Whether the server has been asked about this account's shared lists since the page opened, with an answer or not. */
+let checked = false;
+
+/** True until then: a list or an invite that isn't here may simply not have arrived yet. */
+export function useSpaceUnchecked(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => space !== null && !checked,
+    () => false,
+  );
+}
+
+const emptySpace = (userId: string): Space => ({ userId, lists: [], invites: [], tasks: [], cursors: {}, known: {} });
 
 /** This account's copy from the device, checked, or an empty one. */
 export function loadSpace(userId: string): Space {
@@ -187,6 +216,7 @@ export function loadSpace(userId: string): Space {
     return {
       userId,
       lists: Array.isArray(v.lists) ? (v.lists as SharedList[]) : [],
+      invites: Array.isArray(v.invites) ? v.invites : [],
       tasks,
       cursors: typeof v.cursors === "object" && v.cursors ? (v.cursors as Record<string, number>) : {},
       known,
@@ -248,6 +278,10 @@ export function applyReply(now: Space, base: Space, reply: SharedReply, sent: Sh
   const before = new Set([...base.lists, ...reply.lists].map((l) => l.id));
   const lists = [...reply.lists, ...now.lists.filter((l) => !before.has(l.id))];
   const inList = new Set(lists.map((l) => l.id));
+  // Answered here since the request left: the reply doesn't know yet, and must not bring the invite back.
+  const waiting = new Set(now.invites.map((i) => i.listId));
+  const answered = new Set(base.invites.map((i) => i.listId).filter((id) => !waiting.has(id)));
+  const invites = (reply.invites ?? []).filter((i) => !answered.has(i.listId) && !inList.has(i.listId));
   // By list and id, so a long reply doesn't look through every task for each change.
   const byKey = new Map<string, Task>();
   for (const t of now.tasks) if (t.listId && inList.has(t.listId)) byKey.set(keyOf(t.listId, t.id), t);
@@ -299,7 +333,7 @@ export function applyReply(now: Space, base: Space, reply: SharedReply, sent: Sh
       .map(([, t]) => t);
     tasks = [...kept, ...missing];
   }
-  return { ...now, lists, tasks, known, cursors };
+  return { ...now, lists, invites, tasks, known, cursors };
 }
 
 /** A shared list, shaped like one of the person's own lists, for the screens that show lists. */
@@ -340,6 +374,10 @@ const statusListeners = new Set<() => void>();
 let failed: Record<string, string> = {};
 
 export function setSharedStatus(next: SharedStatus, lists: Record<string, string> = {}) {
+  if (!checked) {
+    checked = true;
+    for (const listener of listeners) listener();
+  }
   if (next === status && same(lists, failed)) return;
   status = next;
   failed = lists;
@@ -413,7 +451,13 @@ export async function callShared<T = Record<string, unknown>>(action: string, bo
     throw new SharedCallError(typeof data.message === "string" ? data.message : "That didn't work. Try again.", response.status);
   }
   const current = freshSpace();
-  if (current && Array.isArray(data.lists)) setSpace({ ...current, lists: data.lists as SharedList[] });
+  if (current && Array.isArray(data.lists)) {
+    setSpace({
+      ...current,
+      lists: data.lists as SharedList[],
+      invites: Array.isArray(data.invites) ? (data.invites as SharedInvite[]) : current.invites,
+    });
+  }
   requestSharedSync(0);
   return data as T;
 }
