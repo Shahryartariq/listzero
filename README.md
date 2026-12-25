@@ -258,6 +258,10 @@ npm run api        # optional: accounts and sync on http://localhost:8787, in-me
 2. Add the variables in [.env.example](.env.example) under Project → Settings → Environment Variables.
 3. Redeploy. The build applies database migrations on production deploys.
 
+Emails go out through Gmail unless told otherwise. To send them from your own domain, verify the domain with an email
+service (for example [Resend](https://resend.com)) and set `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` and `EMAIL_FROM`.
+Set `SUPPORT_EMAIL` to show a contact address on the site and receive the replies to those emails.
+
 ### Reminders when the app is closed (optional)
 
 Reminders always work while Listzero is open. For signed-in accounts the server can also send them to a closed app.

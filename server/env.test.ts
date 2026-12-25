@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { publicConfig, readConfig, verifiedTls } from "./env";
 
 describe("verifiedTls", () => {
@@ -28,6 +28,22 @@ describe("what the browser and the build are told about accounts", () => {
     for (const key of Object.keys(env)) {
       expect(publicConfig(readConfig({ ...env, [key]: "" }).config).accounts, key).toBe(false);
     }
+  });
+
+  it("gives the support address only when it is one", () => {
+    const support = (SUPPORT_EMAIL: string) => publicConfig(readConfig({ ...env, SUPPORT_EMAIL }).config).support;
+    expect(support(" support_app@mail.x.test ")).toBe("support_app@mail.x.test");
+    for (const wrong of ["", "support", "a@b", "a@x.test, b@x.test", "a@x.test?bcc=b@x.test", "Help <a@x.test>"]) expect(support(wrong), wrong).toBeNull();
+  });
+
+  it("warns when the email service signs in with a word and no sender is set", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const service = { ...env, SMTP_USER: "resend", SMTP_PASSWORD: "x" };
+    expect(readConfig({ ...service, EMAIL_FROM: "Listzero <noreply@x.test>" }).config?.emailFrom).toBe("Listzero <noreply@x.test>");
+    expect(warn).not.toHaveBeenCalled();
+    readConfig(service);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("EMAIL_FROM"));
+    warn.mockRestore();
   });
 
   it("never includes a secret", () => {

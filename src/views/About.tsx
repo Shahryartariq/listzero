@@ -7,7 +7,9 @@ export function About() {
   const { hash } = useLocation();
   useWholeTitle(ABOUT_TITLE);
   // Whether this copy of Listzero offers accounts; the text below says only what is true here.
-  const accounts = useAccountConfig()?.accounts === true;
+  const config = useAccountConfig();
+  const accounts = config?.accounts === true;
+  const support = config?.support;
 
   // A link such as /about#privacy lands on that section.
   useEffect(() => {
@@ -304,8 +306,10 @@ export function About() {
           If you create an account, the server stores your email, name, username, a scrambled form of your password
           that cannot be read back, your tasks and lists, and when each of your signed-in devices last synced. They
           are used to sign you in and to sync, and for nothing else. The people who run Listzero can see your name,
-          email, devices, when you were last here and how many tasks you have, never what your tasks say. Emails that confirm your address or reset a password are sent through Gmail. You can delete
-          the account, and everything stored with it, from the Account page.
+          email, devices, when you were last here and how many tasks you have, never what your tasks
+          say. Emails that confirm your address or reset a password are sent through an outside email service, which
+          sees your address and that email. You can delete the account, and everything stored with it, from the
+          Account page.
         </p>
       )}
       {accounts && (
@@ -337,6 +341,11 @@ export function About() {
         Listzero is built by <a href="https://github.com/Shahryartariq">Muhammad Shehryar</a>. The code is open on{" "}
         <a href="https://github.com/Shahryartariq/listzero">GitHub</a>.
       </p>
+      {support && (
+        <p>
+          A question, or something not working? Write to <a href={`mailto:${support}`}>{support}</a>.
+        </p>
+      )}
     </div>
   );
 }

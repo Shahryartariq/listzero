@@ -16,6 +16,8 @@ export interface ServerConfig {
   google: { clientId: string; clientSecret: string } | null;
   smtp: { host: string; port: number; user: string; password: string } | null;
   emailFrom: string;
+  /** Where people can write for help. Shown on the site, and replies to the app's emails go there. null: nowhere. */
+  supportEmail: string | null;
   /** Emails that become admins when they sign up with a proven address. */
   adminEmails: string[];
   pwnedPasswordCheck: boolean;
@@ -44,6 +46,9 @@ const origin = (url: string): string | null => {
     return null;
   }
 };
+
+/** One plain email address, or null: it ends up in a link and in an email header. */
+const address = (text: string | undefined): string | null => (text && /^[\w.+-]+@[\w-]+(\.[\w-]+)+$/.test(text) ? text : null);
 
 /** Where this deployment is reached. Vercel tells us; BETTER_AUTH_URL overrides it. */
 function addresses(env: Env): string[] {
@@ -97,6 +102,12 @@ export function readConfig(env: Env, options: { emailOutbox?: boolean } = {}): C
         }
       : null;
 
+  const emailFrom = value(env, "EMAIL_FROM");
+  // Gmail signs in with an address. Other services (Resend) sign in with a word, which can't be a sender.
+  if (smtp && !emailFrom && !smtp.user.includes("@")) {
+    console.warn("[api] email: SMTP_USER is not an address, so EMAIL_FROM must say who emails come from; until then they will be refused");
+  }
+
   // Outside production, emails are kept in memory or printed, so every flow can be tried.
   const emailDelivery = smtp !== null || options.emailOutbox === true || !production;
 
@@ -110,7 +121,8 @@ export function readConfig(env: Env, options: { emailOutbox?: boolean } = {}): C
       databaseUrl,
       google: googleId && googleSecret ? { clientId: googleId, clientSecret: googleSecret } : null,
       smtp,
-      emailFrom: value(env, "EMAIL_FROM") ?? (smtpUser ? `Listzero <${smtpUser}>` : "Listzero <no-reply@localhost>"),
+      emailFrom: emailFrom ?? (smtpUser ? `Listzero <${smtpUser}>` : "Listzero <no-reply@localhost>"),
+      supportEmail: address(value(env, "SUPPORT_EMAIL")),
       adminEmails: (value(env, "ADMIN_EMAILS") ?? "")
         .split(",")
         .map((e) => e.trim().toLowerCase())
@@ -134,6 +146,8 @@ export interface PublicConfig {
   email: boolean;
   /** The public key devices subscribe with, when reminders can reach a closed app. */
   push: string | null;
+  /** Where people can write for help, when this copy has such an address. */
+  support: string | null;
 }
 
 /** What a server with these settings offers. The build asks too, to write pages that say what is true (src/pages.tsx). */
@@ -144,6 +158,7 @@ export function publicConfig(config: ServerConfig | null): PublicConfig {
     emailVerification: Boolean(config?.verificationRequired),
     email: Boolean(config?.emailDelivery),
     push: config?.push?.publicKey ?? null,
+    support: config?.supportEmail ?? null,
   };
 }
 

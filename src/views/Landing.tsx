@@ -211,6 +211,7 @@ export function Landing() {
         <Link to="/about">How it works</Link>
         <Link to="/about#privacy">Privacy</Link>
         <a href="https://github.com/Shahryartariq/listzero">Source on GitHub</a>
+        {config?.support && <a href={`mailto:${config.support}`}>Contact</a>}
       </footer>
     </div>
   );
