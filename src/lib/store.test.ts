@@ -90,6 +90,14 @@ describe("reducer", () => {
     expect(state.tasks.find((t) => t.id === open.id)).toMatchObject({ due: "2026-07-15", repeatDay: 15 });
   });
 
+  it("a task moved to the day it already has still remembers the 31st", () => {
+    const start: AppData = { ...emptyData(), tasks: [task("Rent", { id: "rent", due: "2027-02-28", repeat: "monthly", repeatDay: 31 })] };
+    const same = reducer(start, { type: "setDue", ids: ["rent"], due: "2027-02-28" });
+    expect(same.tasks[0]!.repeatDay).toBe(31);
+    const moved = reducer(start, { type: "setDue", ids: ["rent"], due: "2027-03-05" });
+    expect(moved.tasks[0]!.repeatDay).toBeUndefined();
+  });
+
   it("ignores completing a task twice", () => {
     const a = task("A", { completedAt: 5 });
     const before = data([a]);

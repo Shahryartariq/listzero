@@ -3,7 +3,7 @@ import type { Task } from "../lib/types";
 import { emptyData } from "../lib/types";
 import type { Store } from "../state/store-context";
 import { sharedStore, stampHere, takeBack } from "./sharedStore";
-import { applyReply, doneByLabel, freshSpace, nameOf, onItLabel, pendingChanges, readSpace, setSpace, spaceKey, type SharedList, type Space } from "./space";
+import { applyReply, doneByLabel, freshSpace, nameOf, onItLabel, pendingChanges, readSpace, setSpace, sharedWith, spaceKey, type SharedList, type Space } from "./space";
 
 const L = "11111111-1111-4111-8111-111111111111";
 const list: SharedList = { id: L, name: "Office", color: "blue", role: "edit", access: "restricted", linkRole: "edit", link: null, people: [], invited: [] };
@@ -111,6 +111,42 @@ describe("changes that have not gone out yet", () => {
     expect(next.tasks).toEqual([]);
     expect(pendingChanges(next)).toEqual([{ listId: L, id: "a", data: null }]);
   });
+});
+
+describe("a list this device learned about while a sync was on its way", () => {
+  const N = "22222222-2222-4222-8222-222222222222";
+  const made: SharedList = { ...list, id: N, name: "Just made" };
+
+  it("stays, with its tasks, though the reply doesn't mention it", () => {
+    const base = space([task("a")], [task("a")]);
+    const now = { ...base, lists: [list, made], tasks: [...base.tasks, task("fresh", { listId: N })] };
+    const next = applyReply(now, base, { lists: [list], items: { [L]: { cursor: 4, more: false, reset: false, changes: [] } } });
+    expect(next.lists.map((l) => l.id)).toEqual([L, N]);
+    expect(pendingChanges(next)).toEqual([expect.objectContaining({ listId: N, id: "fresh" })]);
+    // A list that was there before and is gone from the reply has really gone.
+    const after = applyReply(next, next, { lists: [list], items: {} });
+    expect(after.lists.map((l) => l.id)).toEqual([L]);
+    expect(after.tasks.map((t) => t.id)).toEqual(["a"]);
+  });
+});
+
+describe("a large reply", () => {
+  it("is taken in without looking through every task for each change", () => {
+    const many = Array.from({ length: 5000 }, (_, i) => task(`t${i}`));
+    const base = space(many, many);
+    let looks = 0;
+    // Every time a task's id is read counts as one look.
+    const counted = many.map((t) => Object.defineProperty({ ...t }, "id", { enumerable: true, get: () => (looks++, t.id) }));
+    const changes = many.slice(3000).map((t) => ({ id: t.id, data: { ...t, title: "Changed" } }));
+    const next = applyReply({ ...base, tasks: counted }, base, { lists: [list], items: { [L]: { cursor: 9, more: false, reset: false, changes } } });
+    expect(next.tasks.filter((t) => t.title === "Changed")).toHaveLength(2000);
+    expect(next.tasks.map((t) => t.id)).toEqual(many.map((t) => t.id));
+    expect(looks).toBeLessThan(200_000);
+  });
+});
+
+it("says how many others a list is shared with", () => {
+  expect([0, 1, 2].map(sharedWith)).toEqual(["Shared with nobody yet", "Shared with 1 person", "Shared with 2 people"]);
 });
 
 describe("two tabs", () => {

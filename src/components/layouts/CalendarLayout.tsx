@@ -65,8 +65,9 @@ export function CalendarLayout({ tasks, defaults, staysHere }: CalendarProps) {
     if (!draft.trim()) return;
     // A day typed in the task ("friday") still wins over the chosen one.
     const [task] = store.addFromText([draft], { ...defaults, due: selected });
-    setDraft("");
+    // Nothing was added (no room left): keep what was typed.
     if (!task) return;
+    setDraft("");
     if (task.due && task.due !== selected) {
       // Follow the task so it does not seem to vanish.
       setSelected(task.due);

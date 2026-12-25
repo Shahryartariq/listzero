@@ -83,6 +83,23 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   connection shows the copy kept on the device, and says when it is out of date or has changes waiting; people who can
   only view have nothing to press in the table and the calendar either; and finished tasks can be found under the
   list ("Show finished"), brought back or cleared.
+- Sharing one of your own lists while still using it loses nothing: a task added, changed, finished or deleted while
+  the list moves to Shared goes along. Before, it could vanish.
+- Reminders reach every device at its own time ("10 minutes before" on the laptop, "at the time" on the phone), and
+  one that could not be sent is tried again.
+- Signing up with an address that already has an account sends an email with a way in, instead of nothing. An address
+  that someone else signed up with and never confirmed can be taken back by its owner the same way.
+- "every weekday 9am" typed on a Friday afternoon or at the weekend starts on Monday, and "every monday 9am" typed
+  on a Monday at 10 starts next Monday instead of being late at once. "29 feb" finds the next leap year.
+- A shared list keeps to its 10 people and always has exactly one owner, also when two changes come at the same
+  moment. The role of someone still invited can be changed in a full list.
+- Steps are saved as you type, like the task's name; before, pressing Escape lost a step's new name. An open task
+  shows changes made in another tab or on another device.
+- Arrow keys, Home and End choose between options (colours, light or dark, layouts, list colours), and each group is
+  one Tab stop. Ctrl+X on a task no longer finishes it.
+- Smaller fixes: with no room for more tasks, the calendar keeps what was typed; the Account page says when it is
+  loading; the Menu page lines up on a tablet; and a reminder opens its task also when the open tab can't be moved
+  to it.
 - Emptying the username on the Account page says that it can't be removed, instead of "Saved."
 - The first visit downloads less: the About page and the Share dialog load when they are opened.
 - Search results and AI tools get the facts right: `llms.txt` and the structured data now mention accounts, sync,

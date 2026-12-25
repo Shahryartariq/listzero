@@ -142,6 +142,18 @@ export function GoogleMark() {
   );
 }
 
+/** Shown while it isn't known yet who is signed in, which takes a moment on a slow connection. */
+export function LoadingPage({ title }: { title: string }) {
+  return (
+    <div className="view prose account">
+      <header className="head">
+        <h1 className="title">{title}</h1>
+      </header>
+      <p className="hint">Loading…</p>
+    </div>
+  );
+}
+
 /**
  * The session check failed (offline, or the server did not answer). That says nothing about whether
  * someone is signed in, so this page waits instead of sending them to the sign-in form.

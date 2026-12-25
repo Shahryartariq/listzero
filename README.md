@@ -286,7 +286,8 @@ npm run test:e2e   # browser tests (Playwright); run `npx playwright install chr
   reset, rate limits, admin rights (and that impersonation is refused), sync between two devices, offline batches,
   quotas, isolation between accounts, and account deletion. Shared lists: who can see and change what, invites
   waiting for a confirmed address, links and new links, roles and ownership, the people limit, field-by-field
-  merging, who started and finished a task, and what deleting an account takes with it.
+  merging, who started and finished a task, what deleting an account takes with it, changes made at the same
+  moment, and how many database queries a sync takes. Reminders: one for each device, and trying again.
 - **Unit (Vitest):** the sync engine, the parser, date maths (month ends, leap days, repeats), the reducer and views, backup
   validation, display filters and sorting, the contrast of every palette in both modes, what analytics may send,
   and the site files (security policy, rewrites, page head, sitemap).

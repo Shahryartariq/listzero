@@ -40,8 +40,11 @@ function id(v: unknown): string | null {
   return typeof v === "string" && /^[\w-]{1,64}$/.test(v) ? v : null;
 }
 
+/** The last moment a Date can hold. */
+const LAST_MOMENT = 8.64e15;
+
 function timestamp(v: unknown): number | null {
-  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+  return typeof v === "number" && v > 0 && v <= LAST_MOMENT ? v : null;
 }
 
 function readStep(v: unknown): Step | null {

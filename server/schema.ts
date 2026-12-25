@@ -305,8 +305,9 @@ export const pushSubscription = pgTable(
 );
 
 /**
- * Reminders already sent, so the clock calling every minute sends each one once. `occurrence` is
- * the task's day and time ("2026-12-08T17:30"): a task moved to a new time gets a new reminder.
+ * Reminders already sent, so the clock calling every minute sends each one once to each device.
+ * `occurrence` is the task's day and time and a mark for the device ("2026-12-08T17:30 9e107d…"): a
+ * task moved to a new time gets a new reminder.
  * Rows older than a few days are cleared as it goes.
  */
 export const reminderSent = pgTable(

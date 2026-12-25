@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { addTask, day, row, seed, settled } from "./helpers";
+import { addTask, confirmEmail, day, row, seed, settled } from "./helpers";
 
 /**
  * Accounts and sync, against the real API with an in-memory database (playwright.config.ts starts it).
@@ -52,8 +52,7 @@ async function account(request: APIRequestContext, who = person()): Promise<Pers
   });
   expect(made.ok(), await made.text()).toBe(true);
   const link = await emailedLink(request, who.email);
-  // The link confirms the email; where it redirects afterwards does not matter here.
-  await request.get(link, { maxRedirects: 0 }).catch(() => undefined);
+  await confirmEmail(request, link);
   return who;
 }
 
@@ -715,7 +714,7 @@ test.describe("admins", () => {
       data: { email: admin.email, password: admin.password, name: "Admin", username: admin.username },
     });
     // A second run against the same API finds the admin already there.
-    if (made.ok()) await request.get(await emailedLink(request, admin.email), { maxRedirects: 0 }).catch(() => undefined);
+    if (made.ok()) await confirmEmail(request, await emailedLink(request, admin.email));
     const target = await account(request);
 
     await signedIn(page, admin);
@@ -807,4 +806,37 @@ test.describe("a copy of Listzero without accounts", () => {
     await expect(page).toHaveURL(/\/today$/);
     await expect(row(page, "Still local")).toBeVisible();
   });
+});
+
+test("the Account page says it is loading on a slow connection", async ({ page, request }) => {
+  await signedIn(page, await account(request));
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/api/auth/get-session*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { level: 1, name: "Account" })).toBeVisible();
+  await expect(page.getByText("Loading…")).toBeVisible();
+  release();
+  await expect(page.getByText("Signed in as")).toBeVisible();
+  await expect(page.getByText("Loading…")).toHaveCount(0);
+});
+
+test("signing up twice with one address says the same, and the email offers a way in", async ({ page, request }) => {
+  const who = await account(request);
+  await page.goto("/sign-up");
+  await page.getByLabel("Email", { exact: true }).fill(who.email);
+  await page.getByLabel("Username").fill(person("again").username);
+  await page.getByLabel("Password", { exact: true }).fill("another long password 7");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  const link = await emailedLink(request, who.email, /^You already have a Listzero account/);
+  await page.goto(link);
+  await expect(page).toHaveURL(/\/reset-password/);
+  await page.getByLabel("New password", { exact: true }).fill("a fresh password 81");
+  await page.getByRole("button", { name: "Save new password" }).click();
+  await expect(page.getByRole("heading", { name: "Password changed" })).toBeVisible();
+  await signedIn(page, { ...who, password: "a fresh password 81" });
 });

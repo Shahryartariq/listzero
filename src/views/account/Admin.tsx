@@ -7,7 +7,7 @@
  * Admins see who has an account, who is online now, and one person's details: how they sign in,
  * their devices, and how much they keep here (counts, never the tasks themselves).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { authClient, type SessionUser } from "../../account/client";
 import { useAccountConfig } from "../../account/config";
 import { describeDevice } from "../../account/devices";
@@ -151,17 +151,21 @@ function Panel({ me }: { me: SessionUser }) {
   const [message, setMessage] = useState<{ error?: string; notice?: string }>({});
   const [now, setNow] = useState(() => Date.now());
 
+  // Answers can come back out of order: only the one to the latest question is shown.
+  const latest = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++latest.current;
     try {
       const [o, p] = await Promise.all([
         ask<Overview>("overview"),
         ask<PeoplePage>("people", { page, search, filter }),
       ]);
+      if (mine !== latest.current) return;
       setOverview(o);
       setList(p);
       setNow(Date.now());
     } catch (e) {
-      setMessage({ error: (e as Error).message });
+      if (mine === latest.current) setMessage({ error: (e as Error).message });
     }
   }, [page, search, filter]);
 

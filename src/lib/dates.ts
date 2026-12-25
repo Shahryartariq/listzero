@@ -32,7 +32,6 @@ export function addDays(day: string, n: number): string {
   return toDay(d);
 }
 
-/** Adds months and clamps to the last day of the target month (Jan 31 + 1 month = Feb 28/29). */
 /** The same day of the month `n` months on, or the month's last day when it is shorter. */
 export function addMonths(day: string, n: number, dayOfMonth?: number): string {
   const d = fromDay(day);

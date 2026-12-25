@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, day, isPhone, monthDay, openDisplay, row, seed } from "./helpers";
+import { addTask, day, goWithKeys, isPhone, monthDay, openDisplay, row, seed } from "./helpers";
 
 const SITE = "https://listzero.vercel.app";
 
@@ -115,6 +115,9 @@ test.describe("search engines", () => {
       });
       await page.goto(path, { waitUntil: "commit" });
       await expect(page.locator("h1")).toBeVisible();
+      // Its place counts once the page has its styles and fonts, not while they are on their way.
+      await page.waitForFunction(() => [...document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]')].every((l) => l.sheet));
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const before = await page.locator("h1").boundingBox();
       await page.evaluate(() => window.scrollTo(0, 120));
       const top = await page.evaluate(() => window.scrollY);
@@ -194,8 +197,13 @@ test.describe("search engines", () => {
 async function asPublicSite(page: Page) {
   await page.route(`${SITE}/**`, async (route) => {
     const url = new URL(route.request().url());
-    const response = await route.fetch({ url: `http://localhost:4173${url.pathname}${url.search}` });
-    await route.fulfill({ response });
+    try {
+      const response = await route.fetch({ url: `http://localhost:4173${url.pathname}${url.search}` });
+      await route.fulfill({ response });
+    } catch (error) {
+      // The page went elsewhere (or the test ended) before the answer came: nobody is waiting for it.
+      if (!/disposed|closed|already handled/i.test(String(error))) throw error;
+    }
   });
   // Stand-ins for Google, so the test sends nothing real.
   await page.route("https://www.googletagmanager.com/**", (route) =>
@@ -324,6 +332,18 @@ test.describe("flows that were missing", () => {
     expect(saved).toMatchObject({ title: "Send the report", listId: "work", due: monthDay(12) });
   });
 
+  test("with no room for more tasks, the calendar keeps what was typed", async ({ page }) => {
+    await seed(page, Array.from({ length: 5000 }, (_, i) => ({ title: `Task ${i}`, completedAt: 1_700_000_000_000 })));
+    await page.goto("/upcoming");
+    await openDisplay(page).then((sheet) => sheet.getByRole("radio", { name: "Calendar" }).click());
+    await page.keyboard.press("Escape");
+    const box = page.locator(".cal").getByRole("textbox");
+    await box.fill("One too many");
+    await box.press("Enter");
+    await expect(page.locator(".toast")).toBeVisible();
+    await expect(box).toHaveValue("One too many");
+  });
+
   test("a day typed in the task wins over the chosen day, and the calendar follows it", async ({ page }) => {
     // On a list: the Inbox keeps no dated tasks, so its calendar would let a task added there go.
     await seed(page, [{ title: "Existing", listId: "work" }], [{ id: "work", name: "Work" }]);
@@ -447,9 +467,7 @@ test.describe("flows that were missing", () => {
     test.skip(isPhone(page), "Keyboard shortcuts are for keyboards.");
     await page.goto("/about");
     await expect(page.getByRole("row", { name: /Go to Inbox, Today, Upcoming, Board, Done, Focus, Plan my day, Settings/ })).toContainText("S");
-    await page.locator("body").press("g");
-    await page.locator("body").press("s");
-    await expect(page).toHaveURL(/\/settings$/);
+    await goWithKeys(page, "s", /\/settings$/);
   });
 
   test("screens that load on demand open from a cold start, and the task sheet opens from a link", async ({ page }) => {

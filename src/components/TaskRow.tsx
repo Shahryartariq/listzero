@@ -186,10 +186,12 @@ const TaskRow = memo(function TaskRow({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    // Ctrl+X, Cmd+W and the like belong to the browser.
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "x" || e.key === "X") {
       e.preventDefault();
       toggle();
-    } else if ((e.key === "w" || e.key === "W") && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    } else if (e.key === "w" || e.key === "W") {
       if (openWhen()) e.preventDefault();
     }
   };

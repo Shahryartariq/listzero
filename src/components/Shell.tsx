@@ -205,7 +205,7 @@ export function Shell() {
   useReminders();
   const [newList, setNewList] = useState(false);
   const [appearance, setAppearance] = useState(false);
-  const pendingG = useRef(0);
+  const pendingG = useRef(-Infinity);
   const side = useRef<HTMLElement>(null);
   useTheme(store.data.settings);
 
@@ -248,14 +248,15 @@ export function Shell() {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector("dialog[open]")) return;
       const key = e.key.toLowerCase();
 
-      if (Date.now() - pendingG.current < 1200 && GO[key]) {
-        pendingG.current = 0;
+      // By when the keys were pressed, not when a busy page got round to them.
+      if (e.timeStamp - pendingG.current < 1200 && GO[key]) {
+        pendingG.current = -Infinity;
         e.preventDefault();
         navigate(GO[key]);
         return;
       }
       if (key === "g") {
-        pendingG.current = Date.now();
+        pendingG.current = e.timeStamp;
         return;
       }
       if (key === "q" || key === "n") {

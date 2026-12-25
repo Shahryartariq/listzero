@@ -1,6 +1,7 @@
 import { PALETTES, type Palette, type TextSize, type ThemeChoice } from "../lib/types";
 import { useStore } from "../state/store-context";
 import { Sheet } from "./Sheet";
+import { onOptionKeys, tabStop } from "./optionKeys";
 
 const MODES: { value: ThemeChoice; label: string }[] = [
   { value: "system", label: "Match my device" },
@@ -36,7 +37,7 @@ export function Appearance() {
         <span className="label" id="palette-label">
           Colour
         </span>
-        <div className="palettes" role="radiogroup" aria-labelledby="palette-label">
+        <div className="palettes" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="palette-label">
           {PALETTES.map((p) => (
             <button
               key={p}
@@ -44,6 +45,7 @@ export function Appearance() {
               role="radio"
               className="palette"
               aria-checked={settings.palette === p}
+              tabIndex={tabStop(settings.palette === p)}
               onClick={() => store.updateSettings({ palette: p })}
             >
               <span className="palette__preview" data-palette={p} data-theme={shown} aria-hidden="true">
@@ -63,7 +65,7 @@ export function Appearance() {
         <span className="label" id="mode-label">
           Light or dark
         </span>
-        <div className="seg" role="radiogroup" aria-labelledby="mode-label">
+        <div className="seg" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="mode-label">
           {MODES.map((m) => (
             <button
               key={m.value}
@@ -71,6 +73,7 @@ export function Appearance() {
               role="radio"
               className="seg__opt"
               aria-checked={settings.theme === m.value}
+              tabIndex={tabStop(settings.theme === m.value)}
               onClick={() => store.updateSettings({ theme: m.value })}
             >
               {m.label}
@@ -83,7 +86,7 @@ export function Appearance() {
         <span className="label" id="size-label">
           Text size
         </span>
-        <div className="seg" role="radiogroup" aria-labelledby="size-label">
+        <div className="seg" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="size-label">
           {SIZES.map((s) => (
             <button
               key={s.value}
@@ -91,6 +94,7 @@ export function Appearance() {
               role="radio"
               className="seg__opt"
               aria-checked={settings.textSize === s.value}
+              tabIndex={tabStop(settings.textSize === s.value)}
               onClick={() => store.updateSettings({ textSize: s.value })}
             >
               {s.label}

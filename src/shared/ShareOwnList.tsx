@@ -6,6 +6,7 @@ import { Confirm } from "../components/Sheet";
 import { SEND_CHARS, upTo } from "../lib/batch";
 import type { TaskList } from "../lib/types";
 import { useStore } from "../state/store-context";
+import { changedSince, handOver } from "./handOver";
 import { callShared, freshSpace, requestSharedSync, setSpace, useSpace } from "./space";
 
 /**
@@ -24,18 +25,27 @@ export function ShareOwnList({ list }: { list: TaskList }) {
   const count = store.data.tasks.filter((t) => t.listId === list.id && t.completedAt === null).length;
 
   const share = async () => {
-    const tasks = store.read().tasks.filter((t) => t.listId === list.id);
+    const inThisList = () => store.read().tasks.filter((t) => t.listId === list.id);
     try {
       // As many as one request carries go with the new list; the rest follow with the next syncs.
-      const first = upTo(tasks, 1000, SEND_CHARS);
+      const first = upTo(inThisList(), 1000, SEND_CHARS);
       const { listId } = await callShared<{ listId: string }>("create", { name: list.name, color: list.color, tasks: first });
-      const rest = tasks.slice(first.length).map((t) => ({ ...t, listId }));
+      // The list could be used while the request was away: go by what is in it now.
+      const now = inThisList();
       const s = freshSpace();
-      if (s && rest.length > 0) {
-        setSpace({ ...s, tasks: [...s.tasks, ...rest] });
-        requestSharedSync(0);
-      }
       const data = store.read();
+      if (!s?.lists.some((l) => l.id === listId)) {
+        // Signed out meanwhile, so nothing more can be sent: what the server doesn't have stays here.
+        const stay = new Set(changedSince(first, now).map((t) => t.id));
+        store.load({
+          ...data,
+          lists: data.lists.filter((l) => l.id !== list.id || stay.size > 0),
+          tasks: data.tasks.filter((t) => t.listId !== list.id || stay.has(t.id)),
+        });
+        return;
+      }
+      setSpace(handOver(s, listId, first, now));
+      requestSharedSync(0);
       store.load({ ...data, lists: data.lists.filter((l) => l.id !== list.id), tasks: data.tasks.filter((t) => t.listId !== list.id) });
       store.notify(`“${list.name}” is in Shared now.`);
       navigate(`/shared/${listId}?share`);

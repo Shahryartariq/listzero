@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { settled } from "./helpers";
+import { confirmEmail, settled } from "./helpers";
 
 /**
  * The admin panel: hidden from everyone but admins (and from crawlers), signed into at /admin/login,
@@ -33,7 +33,7 @@ async function confirm(request: APIRequestContext, email: string) {
       return link;
     })
     .not.toBe("");
-  await request.get(link, { maxRedirects: 0 }).catch(() => undefined);
+  await confirmEmail(request, link);
 }
 
 async function account(request: APIRequestContext, who: Person, name = who.username.split("_")[0]!): Promise<Person> {
@@ -162,6 +162,27 @@ test("admins sign in at /admin/login and see who is online, everyone, and one pe
   await expect(row).toContainText("Online");
   await expect(row).toContainText("Active");
   await expectNoViolations(page);
+
+  // A slow answer to an earlier search never replaces the newer one.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/api/admin/people", async (route) => {
+    if (route.request().postData()?.includes("nobody-like-this")) await held;
+    await route.continue();
+  });
+  const search = page.getByRole("searchbox", { name: "Search by name, email or username" });
+  const slow = page.waitForResponse((r) => r.request().postData()?.includes("nobody-like-this") === true);
+  await search.fill("nobody-like-this");
+  await search.press("Enter");
+  const newer = page.waitForResponse((r) => r.request().postData()?.includes(ana.username) === true);
+  await search.fill(ana.username);
+  await search.press("Enter");
+  await newer;
+  release();
+  await (await slow).finished();
+  // Long enough for a wrong answer to show.
+  await page.waitForTimeout(500);
+  await expect(row).toBeVisible();
 
   // Her details: how she signs in, her devices, counts but never the task itself.
   await row.getByRole("button", { name: `Details for ${ana.email}` }).click();
