@@ -227,7 +227,7 @@ export const sharedMember = pgTable(
   (table) => [primaryKey({ columns: [table.listId, table.userId] }), index("shared_member_user_idx").on(table.userId)],
 );
 
-/** Someone added by an email address that has no account yet. They join when they sign in with it. */
+/** Someone invited by email who hasn't answered yet, with an account or not. Accepting makes them a member; declining removes this. */
 export const sharedInvite = pgTable(
   "shared_invite",
   {

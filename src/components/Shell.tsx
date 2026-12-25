@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { SharedNav } from "../shared/SharedNav";
+import { MenuTab, SharedNav } from "../shared/SharedNav";
 import { SharedScope } from "../shared/SharedScope";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useAccountConfig } from "../account/config";
@@ -389,8 +389,7 @@ export function Shell() {
             Upcoming
           </NavLink>
           <NavLink to="/menu" className="tabs__link">
-            <Icon name="menu" size={22} />
-            Menu
+            <MenuTab />
           </NavLink>
         </nav>
 

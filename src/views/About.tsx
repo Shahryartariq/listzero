@@ -152,9 +152,13 @@ export function About() {
               move it, with its tasks, to Shared.
             </li>
             <li>
-              In <strong>Share</strong>, add people by email, or turn on <strong>Anyone with the link</strong> and
+              In <strong>Share</strong>, invite people by email, or turn on <strong>Anyone with the link</strong> and
               send the link. Each person can edit or only view. You can change that, remove someone, or make someone
               else the owner.
+            </li>
+            <li>
+              When someone invites you, the invite shows under <strong>Shared</strong>. Choose <strong>Join list</strong>{" "}
+              or <strong>Decline</strong>.
             </li>
             <li>
               Press <strong>Start</strong> on the board and the others see that you are on it. Anyone who can edit

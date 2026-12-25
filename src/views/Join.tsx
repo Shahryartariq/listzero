@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
+import { joiningMeans } from "../shared/InviteView";
 import { callShared, SharedCallError, useSpace, useSpaceLoading } from "../shared/space";
 import { usePageTitle } from "../state/usePageTitle";
 
@@ -109,7 +110,7 @@ export function Join() {
             <h2 className="empty__title">
               {peek.owner || "Someone"} shared “{peek.name}” with you.
             </h2>
-            <p>{peek.role === "edit" ? "You’ll be able to add, edit and tick off its tasks." : "You’ll be able to see its tasks."} It stays apart from your own tasks.</p>
+            <p>{joiningMeans(peek.role)}</p>
             <div className="empty__actions">
               <button type="button" className="btn" onClick={() => void join()} disabled={busy}>
                 Join list

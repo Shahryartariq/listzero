@@ -7,7 +7,7 @@
  *   *    /api/auth/*   Better Auth
  *   POST /api/sync     send and fetch task changes (signed-in only)
  *   POST /api/account/set-password   add a password to an account that signs in with Google
- *   POST /api/shared/*   shared lists: sync, create, update, invite, member, leave, delete, peek, join
+ *   POST /api/shared/*   shared lists: sync, create, update, invite, accept, decline, member, leave, delete, peek, join
  *   POST /api/admin/*    the admin panel: overview, people, person (admins only; 404 for anyone else)
  *   POST /api/push/*     reminders for a closed app: subscribe, unsubscribe (signed-in only)
  *   GET|POST /api/reminders/run   the outside clock sends due reminders (CRON_SECRET; 404 for anyone else)
@@ -20,11 +20,13 @@ import { createAuth, type Database } from "./auth";
 import { shareInvite, type Mailer } from "./email";
 import { publicConfig as publicConfigOf, type ServerConfig } from "./env";
 import {
+  acceptInvite,
   changeMember,
-  claimInvites,
   createList,
+  declineInvite,
   deleteList,
   invite,
+  invitesFor,
   join,
   leave,
   listsFor,
@@ -233,13 +235,13 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
         if (!session) return error(401, "UNAUTHORIZED", "Sign in to use shared lists");
         await seen(session);
         const me = session.user.id;
+        const person = { id: me, email: session.user.email, verified: session.user.emailVerified };
         const raw = await readJson(request);
         const body = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
         const site = config.baseURL;
         switch (pathname.slice("/api/shared/".length)) {
           case "sync":
-            await claimInvites(db, me, session.user.email, session.user.emailVerified);
-            return json(await syncShared(db, me, readSharedSync(raw), site));
+            return json({ ...(await syncShared(db, me, readSharedSync(raw), site)), invites: await invitesFor(db, person) });
           case "create": {
             const listId = await createList(db, me, body);
             return json({ listId, lists: await listsFor(db, me, site) });
@@ -257,6 +259,12 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
             }
             return json({ status: "sent", lists: await listsFor(db, me, site) });
           }
+          case "accept":
+            await acceptInvite(db, person, body);
+            return json({ lists: await listsFor(db, me, site), invites: await invitesFor(db, person) });
+          case "decline":
+            await declineInvite(db, person, body);
+            return json({ lists: await listsFor(db, me, site), invites: await invitesFor(db, person) });
           case "member":
             await changeMember(db, me, body);
             return json({ lists: await listsFor(db, me, site) });
@@ -267,9 +275,9 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
             await deleteList(db, me, body);
             return json({ lists: await listsFor(db, me, site) });
           case "peek":
-            return json(await peek(db, me, body));
+            return json(await peek(db, person, body));
           case "join":
-            return json({ listId: await join(db, me, body), lists: await listsFor(db, me, site) });
+            return json({ listId: await join(db, person, body), lists: await listsFor(db, me, site), invites: await invitesFor(db, person) });
           default:
             return error(404, "NOT_FOUND", "No such endpoint");
         }

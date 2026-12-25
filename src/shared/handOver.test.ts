@@ -9,7 +9,7 @@ const task = (id: string, extra: Partial<Task> = {}): Task => ({
   id, title: `Task ${id}`, notes: "", listId: "mine", due: null, time: null, priority: 0, estimate: null, steps: [], repeat: null,
   color: null, doing: false, createdAt: 1, completedAt: null, ...extra,
 });
-const space: Space = { userId: "me", lists: [list], tasks: [], cursors: {}, known: {} };
+const space: Space = { userId: "me", lists: [list], invites: [], tasks: [], cursors: {}, known: {} };
 
 describe("moving an own list to Shared while it is being used", () => {
   const sent = [task("same"), task("edited"), task("deleted")];

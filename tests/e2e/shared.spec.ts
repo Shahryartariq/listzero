@@ -56,6 +56,12 @@ async function device(browser: Browser, who: Person): Promise<Page> {
 
 const shared = (page: Page) => page.getByRole("navigation", { name: "Shared" });
 
+/** Says yes to an invite without the screen, for tests about what comes after. */
+async function accept(page: Page, listId: string) {
+  const reply = await page.request.post("/api/shared/accept", { headers: { origin: SITE }, data: { listId } });
+  expect(reply.ok(), await reply.text()).toBe(true);
+}
+
 test("two people share a list: both see its tasks, and it stays out of their own", async ({ browser, request }) => {
   test.setTimeout(120_000);
   const sherry = await account(request, person("sherry"));
@@ -85,10 +91,13 @@ test("two people share a list: both see its tasks, and it stays out of their own
   const invited = await her.request.post("/api/shared/invite", { headers: { origin: SITE }, data: { listId, email: abdullah.email } });
   expect(invited.ok()).toBe(true);
 
-  // On his device, the list is under Shared, with both tasks.
+  // On his device an invite is under Shared. Once he joins, it is the list, with both tasks.
   const his = await device(browser, abdullah);
-  await expect(shared(his).getByRole("link", { name: /Office/ })).toBeVisible({ timeout: 20_000 });
-  await shared(his).getByRole("link", { name: /Office/ }).click();
+  await shared(his).getByRole("link", { name: "Office Invite" }).click();
+  await expect(his.getByRole("heading", { name: "Sherry invited you to “Office”." })).toBeVisible();
+  await expect(row(his, "Buy milk")).toHaveCount(0);
+  await his.getByRole("button", { name: "Join list" }).click();
+  await expect(shared(his).getByRole("link", { name: /^Office\s?, shared/ })).toBeVisible();
   await expect(his.getByText("You and 1 other")).toBeVisible();
   await expect(row(his, "Buy milk")).toBeVisible({ timeout: 20_000 });
   await his.getByRole("checkbox", { name: "Mark “Buy milk” as done" }).click();
@@ -131,7 +140,13 @@ test("sharing like Google Drive: by email, by link, roles, leaving and deleting"
   await dialog.getByLabel("Add people by email").fill(abdullah.email);
   await dialog.getByRole("button", { name: "Send" }).click();
   await expect(dialog.getByRole("status")).toHaveText(`Invite sent to ${abdullah.email}.`);
-  await expect(dialog.locator(".share__email").filter({ hasText: abdullah.email })).toBeVisible();
+  // He is waiting until he answers.
+  const waiting = dialog.getByRole("listitem").filter({ hasText: abdullah.email });
+  await expect(waiting).toContainText("Invited · Can edit");
+  const his = await device(browser, abdullah);
+  await his.getByRole("navigation", { name: "Shared" }).getByRole("link", { name: "Office Invite" }).click();
+  await his.getByRole("button", { name: "Join list" }).click();
+  await expect(row(his, "Book the room")).toBeVisible();
 
   // By link: anyone with it can view.
   await dialog.getByRole("combobox", { name: "General access" }).click();
@@ -154,8 +169,6 @@ test("sharing like Google Drive: by email, by link, roles, leaving and deleting"
   await expect(them.getByRole("textbox", { name: /Add a task/ })).toHaveCount(0);
 
   // Abdullah sees who is in it, and can leave; he stays for now.
-  const his = await device(browser, abdullah);
-  await his.getByRole("navigation", { name: "Shared" }).getByRole("link", { name: /Office/ }).click();
   await his.getByRole("button", { name: "You and 2 others" }).click();
   const theirs = his.getByRole("dialog", { name: "Share “Office”" });
   await expect(theirs.getByRole("button", { name: "Leave list" })).toBeVisible();
@@ -192,6 +205,7 @@ test("working together: who is on what, taking over, viewers, search and focus",
 
   // Abdullah presses Start on the board: it says he's on it, for him and for Sherry.
   const his = await device(browser, abdullah);
+  await accept(his, listId);
   await his.goto(`/shared/${listId}`);
   await expect(row(his, "Write report")).toBeVisible({ timeout: 20_000 });
   const board = async (page: Page) => {
@@ -223,6 +237,7 @@ test("working together: who is on what, taking over, viewers, search and focus",
 
   // Ali can only look: no add box, no ticking, and the task opens as text with nothing to change.
   const theirs = await device(browser, ali);
+  await accept(theirs, listId);
   await theirs.goto(`/shared/${listId}`);
   await expect(row(theirs, "Write report")).toContainText("Sherry is on it", { timeout: 20_000 });
   await expect(theirs.getByRole("textbox", { name: "Add a task" })).toHaveCount(0);
@@ -391,7 +406,7 @@ async function office(page: Page): Promise<string> {
   return made.listId;
 }
 
-test("the invite email opened signed out leads to the list after signing in", async ({ browser, request }) => {
+test("the invite email opened signed out leads to the invite after signing in, and joining opens the list", async ({ browser, request }) => {
   const sherry = await account(request, person("sherry"));
   const abdullah = await account(request, person("abdullah"));
   const her = await device(browser, sherry);
@@ -407,7 +422,52 @@ test("the invite email opened signed out leads to the list after signing in", as
   await his.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await his.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(his).toHaveURL(new RegExp(`/shared/${listId}$`));
+  await expect(his.getByRole("heading", { name: "Sherry invited you to “Office”." })).toBeVisible();
+  await his.getByRole("button", { name: "Join list" }).click();
   await expect(row(his, "Write report")).toBeVisible();
+});
+
+test("an invite can be declined, shows on a phone and in the narrow sidebar, and passes WCAG checks", async ({ browser, request }) => {
+  const sherry = await account(request, person("sherry"));
+  const abdullah = await account(request, person("abdullah"));
+  const her = await device(browser, sherry);
+  const listId = await office(her);
+  const invite = () => her.request.post("/api/shared/invite", { headers: { origin: SITE }, data: { listId, email: abdullah.email, role: "view" } });
+  await invite();
+
+  const his = await device(browser, abdullah);
+  const link = shared(his).getByRole("link", { name: "Office Invite" });
+  await expect(link).toBeVisible();
+  await his.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(link).toBeVisible();
+  await expectNoViolations(his);
+  await link.click();
+  await expect(his.getByText("You’ll be able to see its tasks.")).toBeVisible();
+  await expectNoViolations(his);
+
+  // On a phone the Menu tab says something is waiting.
+  await his.setViewportSize({ width: 390, height: 844 });
+  await his.getByRole("link", { name: /^Menu\s?, 1 invite$/ }).click();
+  await his.getByRole("main").getByRole("link", { name: "Office Invite" }).click();
+  await expectNoViolations(his);
+
+  // Offline, the answer doesn't go through and the invite stays.
+  await his.route("**/api/shared/decline", (route) => route.abort("internetdisconnected"));
+  await his.getByRole("button", { name: "Decline" }).click();
+  await expect(his.getByText("You're offline. Try again when you're connected.")).toBeVisible();
+  await his.unroute("**/api/shared/decline");
+  await his.getByRole("button", { name: "Decline" }).click();
+  await expect(his).toHaveURL(/\/today$/);
+  await expect(his.getByText("Invite to “Office” declined.")).toBeVisible();
+  await expect(his.getByRole("link", { name: "Menu", exact: true })).toBeVisible();
+
+  // The owner no longer sees them waiting, and the list's address says it isn't theirs.
+  await her.reload();
+  await her.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(her.getByRole("dialog", { name: "Share “Office”" }).getByText(sherry.email)).toBeVisible();
+  await expect(her.getByRole("dialog", { name: "Share “Office”" }).getByText(abdullah.email)).toHaveCount(0);
+  await his.goto(`/shared/${listId}`);
+  await expect(his.getByRole("heading", { name: "This list isn’t shared with you." })).toBeVisible();
 });
 
 test("opened without a connection, a shared list shows the copy kept here and says what waits", async ({ browser, request }) => {
@@ -434,6 +494,7 @@ test("a viewer has nothing to press in the table and the calendar", async ({ bro
   await her.request.post("/api/shared/invite", { headers: { origin: SITE }, data: { listId, email: ali.email, role: "view" } });
 
   const theirs = await device(browser, ali);
+  await accept(theirs, listId);
   await theirs.goto(`/shared/${listId}`);
   const layout = async (name: string) => {
     await theirs.getByRole("button", { name: /^Display/ }).click();

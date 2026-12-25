@@ -128,9 +128,11 @@ device you sign in on, and you can share lists with other people.
   Changes made offline are sent later. Appearance and other settings stay per device.
 - **Shared lists.** Share a list with a few people, for example the day's work with a friend at the office:
   - **New shared list** in the sidebar, or **Share** on one of your own lists to move it there with its tasks.
-  - The Share dialog works like Google Drive's: add people by email, or turn on **Anyone with the link**. Each
+  - The Share dialog works like Google Drive's: invite people by email, or turn on **Anyone with the link**. Each
     person can edit or only view; the owner can change roles, remove people, hand the list on, or delete it for
     everyone. Opening a link asks you to sign in, then adds you to the list, so the owner always sees who is in.
+  - Someone invited sees the invite under **Shared** and chooses **Join list** or **Decline**. Until they
+    join, they see the list's name but none of its tasks.
   - **Start** means "I'm on it": the others see "Abdullah is on it", and anyone who can edit can still tick it off.
     Finished tasks show who finished them, and stay under **Show finished** in the list, where anyone who can edit
     can bring them back or clear them. Someone else's task can be taken over, after a question.
@@ -179,8 +181,8 @@ device you sign in on, and you can share lists with other people.
   field), and only those are written, so a title edited offline doesn't undo a tick made on another device. A
   task deleted elsewhere stays deleted; a list is one piece, last change wins. The server checks each item with
   the same validator as backup files and caps the size of an account.
-- **Shared lists are their own space.** Each shared list has its own counter, members with roles, waiting invites
-  and a link token (128 random bits; New link replaces it). The server checks membership and role on every read and
+- **Shared lists are their own space.** Each shared list has its own counter, members with roles, invites waiting for
+  a yes, and a link token (128 random bits; New link replaces it). The server checks membership and role on every read and
   write, merges changes field by field, and works out who started or finished a task itself, so a device can't say
   someone else did (`server/shared.ts`). On the device they live in a separate store (`src/shared/`); a shared
   list's page swaps in a store for that list, so the same rows, board, calendar, table and task sheet work on it.
@@ -284,10 +286,10 @@ npm run test:e2e   # browser tests (Playwright); run `npx playwright install chr
 
 - **API (Vitest, in-process with PGlite):** sign-up, email confirmation, sign-in by email and username, password
   reset, rate limits, admin rights (and that impersonation is refused), sync between two devices, offline batches,
-  quotas, isolation between accounts, and account deletion. Shared lists: who can see and change what, invites
-  waiting for a confirmed address, links and new links, roles and ownership, the people limit, field-by-field
-  merging, who started and finished a task, what deleting an account takes with it, changes made at the same
-  moment, and how many database queries a sync takes. Reminders: one for each device, and trying again.
+  quotas, isolation between accounts, and account deletion. Shared lists: who can see and change what,
+  accepting and declining invites, links and new links, roles and ownership, the people limit, field-by-field
+  merging, who started and finished a task, what deleting an account takes with it, changes made at the same moment,
+  and how many database queries a sync takes. Reminders: one for each device, and trying again.
 - **Unit (Vitest):** the sync engine, the parser, date maths (month ends, leap days, repeats), the reducer and views, backup
   validation, display filters and sorting, the contrast of every palette in both modes, what analytics may send,
   and the site files (security policy, rewrites, page head, sitemap).
@@ -298,8 +300,8 @@ npm run test:e2e   # browser tests (Playwright); run `npx playwright install chr
   two-factor with a computed code and a backup code, a passkey through a virtual authenticator, sync between two
   browsers, offline catch-up, both ways of signing out, a shared browser, signing other devices out, deleting the
   account, the admin page, and a copy with accounts turned off. Shared lists run with two and three people on their
-  own devices: sharing, inviting, joining by link, roles, leaving, deleting, "on it", taking over, a viewer's view,
-  search and focus, with accessibility checks on the list and the Share dialog.
+  own devices: sharing, inviting, accepting and declining, joining by link, roles, leaving, deleting, "on it",
+  taking over, a viewer's view, search and focus, with accessibility checks on the list and the Share dialog.
 
 CI runs all of it on every pull request, with CodeQL scanning the code. Releases are made by the `Release`
 workflow from the version in `package.json` and its section of [CHANGELOG.md](CHANGELOG.md).
