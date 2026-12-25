@@ -83,6 +83,7 @@ Notable changes to Listzero. Dates are when the change reached the live site.
   connection shows the copy kept on the device, and says when it is out of date or has changes waiting; people who can
   only view have nothing to press in the table and the calendar either; and finished tasks can be found under the
   list ("Show finished"), brought back or cleared.
+- A task added in the moment the app finds out you are signed in, or while a sync finishes, is never lost.
 - Sharing one of your own lists while still using it loses nothing: a task added, changed, finished or deleted while
   the list moves to Shared goes along. Before, it could vanish.
 - Reminders reach every device at its own time ("10 minutes before" on the laptop, "at the time" on the phone), and

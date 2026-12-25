@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { STORAGE_KEY, load, parseBackup, safeStorage, save } from "../lib/backup";
 import { today as todayOf, toDay } from "../lib/dates";
 import { DEFAULT_DISPLAY, isDefault, placeTask } from "../lib/display";
 import { newId } from "../lib/id";
 import { parseTask, type TokenKind } from "../lib/parse";
-import { findList, reducer, type TaskPatch } from "../lib/store";
+import { findList, reducer, type Action, type TaskPatch } from "../lib/store";
 import { clip } from "../lib/text";
 import { LIST_COLORS, MAX_LISTS, MAX_TASKS, type AppData, type ListColor, type Settings, type Task } from "../lib/types";
 import { StoreContext, type AddDefaults, type Store, type Toast, type ToastAction } from "./store-context";
@@ -81,7 +81,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return { ...loaded, workspace };
   }, [storage]);
 
-  const [data, dispatch] = useReducer(reducer, initial.data);
+  const [data, show] = useState(initial.data);
+  // The data as it is this instant; `data` is what the screen shows of it, a moment later. Every change
+  // starts from this one, so a task added just before a sync or a sign-in puts other tasks in place is
+  // part of what they see, and not lost.
+  const dataRef = useRef(data);
+  const dispatch = useCallback((action: Action) => {
+    dataRef.current = reducer(dataRef.current, action);
+    show(dataRef.current);
+  }, []);
   const [persistent, setPersistent] = useState(initial.persistent);
   const [damaged, setDamaged] = useState<string | null>(() => {
     if (initial.damaged) return initial.damaged;
@@ -102,7 +110,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [storage]);
   const [today, setToday] = useState(() => todayOf());
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const dataRef = useRef(data);
   const [workspace, setWorkspace] = useState<Workspace>(initial.workspace);
   const workspaceRef = useRef<Workspace>(initial.workspace);
   // What was last written (or read) for which workspace. The reducer keeps the same object when
@@ -136,6 +143,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     [storage],
   );
+
+  /** Puts the data in line to be written for the workspace it belongs to, unless it already was. */
+  const noteUnsaved = useCallback((): boolean => {
+    const ws = workspaceRef.current;
+    const key = keyOf(ws);
+    const now = dataRef.current;
+    if (lastSaved.current?.key === key && lastSaved.current.data === now) return false;
+    lastSaved.current = { key, data: now };
+    pending.current = { ws, data: now };
+    return true;
+  }, []);
 
   const flush = useCallback(() => {
     if (saveTimer.current !== null) window.clearTimeout(saveTimer.current);
@@ -176,23 +194,18 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : list,
       );
     }
-    dataRef.current = data;
-    const ws = workspaceRef.current;
-    const key = keyOf(ws);
-    if (lastSaved.current?.key === key && lastSaved.current.data === data) return;
-    lastSaved.current = { key, data };
-    pending.current = { ws, data };
-    if (saveTimer.current !== null) return;
+    if (!noteUnsaved() || saveTimer.current !== null) return;
     const since = Date.now() - wroteAt.current;
     if (since >= SAVE_DELAY) flush();
     else saveTimer.current = window.setTimeout(flush, SAVE_DELAY - since);
-  }, [data, flush]);
+  }, [data, flush, noteUnsaved]);
 
   /** Shows the guest's tasks, or one account's, keeping this device's settings. No message, no Undo. */
   const switchWorkspace = useCallback(
     (next: Workspace) => {
       // Changes not written yet go where they were made first, unless that account's copy has just
       // been removed (signed out): it is not brought back.
+      noteUnsaved();
       const job = pending.current;
       if (job && job.ws.kind === "account" && attemptRead(storage, keyOf(job.ws)) === null) {
         pending.current = null;
@@ -205,13 +218,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const loaded = next.kind === "guest" ? readGuest(storage, settings) : readAccount(storage, next.userId, settings);
       workspaceRef.current = next;
       lastSaved.current = { key: keyOf(next), data: loaded };
-      dataRef.current = loaded;
       setWorkspace(next);
       dispatch({ type: "replace", data: loaded });
       // An Undo from one person's tasks must never land in another's.
       setToasts((list) => (list.some((t) => t.undo) ? list.map((t) => (t.undo ? { ...t, undo: null } : t)) : list));
     },
-    [storage, flush],
+    [storage, flush, noteUnsaved, dispatch],
   );
 
   // Another tab changed the data, or signed in or out: follow it instead of overwriting it.
@@ -243,12 +255,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       saveTimer.current = null;
       lastSaved.current = { key: keyOf(ws), data: next };
       lastSettings.current = JSON.stringify(next.settings);
-      dataRef.current = next;
       dispatch({ type: "replace", data: next });
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [storage, switchWorkspace]);
+  }, [storage, switchWorkspace, dispatch]);
 
   // The day changes while the tab stays open.
   useEffect(() => {
@@ -285,7 +296,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (toast?.undo) dispatch({ type: "replace", data: toast.undo });
     toast?.onUndo?.();
     setToasts((list) => list.filter((t) => t.id !== id));
-  }, []);
+  }, [dispatch]);
 
   const store = useMemo<Store>(() => {
     const snapshot = () => dataRef.current;
@@ -319,7 +330,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const picked = color ?? LIST_COLORS[dataRef.current.lists.length % LIST_COLORS.length] ?? "slate";
       const list = { id, name: clip(name.trim(), 60), color: picked, createdAt: Date.now() };
       dispatch({ type: "addList", list });
-      dataRef.current = { ...dataRef.current, lists: [...dataRef.current.lists, list] };
       return id;
     };
 
@@ -467,13 +477,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       load(next: AppData) {
         if (next === dataRef.current) return;
         dispatch({ type: "replace", data: next });
-        // Visible to read() at once, before React has rendered.
-        dataRef.current = next;
       },
 
       dayOf: (timestamp: number) => toDay(new Date(timestamp)),
     };
-  }, [data, today, persistent, initial.persistent, damaged, forgetDamaged, toasts, dismissToast, undoToast, notify, workspace, switchWorkspace]);
+  }, [data, today, persistent, initial.persistent, damaged, forgetDamaged, toasts, dismissToast, undoToast, notify, workspace, switchWorkspace, dispatch]);
 
   return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>;
 }

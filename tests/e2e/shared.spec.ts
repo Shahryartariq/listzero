@@ -49,6 +49,8 @@ async function device(browser: Browser, who: Person): Promise<Page> {
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page).toHaveURL(/\/today$/);
+  // The account's own tasks are on screen: before that, a new task would be a guest's.
+  await expect(page.getByRole("navigation", { name: "More" }).getByText("In sync")).toBeAttached();
   return page;
 }
 
