@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addTask, choose, day, isPhone, longPress, row, seed, swipe } from "./helpers";
+import { addTask, choose, day, goWithKeys, isPhone, longPress, row, seed, swipe } from "./helpers";
 
 test.describe("capture", () => {
   test("a first visit starts at zero, and a new task survives a reload", async ({ page }) => {
@@ -783,14 +783,29 @@ test.describe("navigation", () => {
     await expect(page).toHaveURL(/\/today$/);
   });
 
+  test("Ctrl+X on a task cuts nothing and finishes nothing; X alone finishes it", async ({ page }) => {
+    test.skip(isPhone(page), "Shortcuts are for keyboards.");
+    await seed(page, [{ title: "First", due: day() }]);
+    await page.goto("/today");
+    const task = row(page, "First").locator("[data-row]");
+    await task.focus();
+    await page.keyboard.press("Control+x");
+    await page.keyboard.press("Meta+x");
+    await expect(page.getByRole("checkbox", { name: "Mark “First” as done" })).toBeVisible();
+    await expect(page.locator(".toast")).toHaveCount(0);
+    await page.keyboard.press("x");
+    await expect(row(page, "First")).toBeHidden();
+  });
+
   test("keyboard shortcuts", async ({ page }) => {
     test.skip(isPhone(page), "Shortcuts are for keyboards.");
     await seed(page, [{ title: "First", due: day(), priority: 1 }, { title: "Second", due: day() }]);
     await page.goto("/today");
-    // The page can finish loading a moment before the app is listening for keys.
-    await expect(page.getByRole("textbox", { name: "Add a task" })).toBeVisible();
-    await page.keyboard.press("q");
-    await expect(page.getByRole("textbox", { name: "Add a task" })).toBeFocused();
+    // The page is on screen a moment before the app listens for keys, so the first one may need a second press.
+    await expect(async () => {
+      await page.keyboard.press("q");
+      await expect(page.getByRole("textbox", { name: "Add a task" })).toBeFocused({ timeout: 500 });
+    }).toPass();
     // Typing in a field must not trigger shortcuts.
     await page.keyboard.type("g i / ?");
     await expect(page).toHaveURL(/\/today$/);
@@ -806,19 +821,13 @@ test.describe("navigation", () => {
     await expect(row(page, "First")).toBeHidden();
 
     await page.locator("h1").click();
-    await page.keyboard.press("g");
-    await page.keyboard.press("u");
-    await expect(page).toHaveURL(/\/upcoming$/);
+    await goWithKeys(page, "u", /\/upcoming$/);
     await page.keyboard.press("/");
     await expect(page.getByRole("searchbox")).toBeFocused();
     await page.keyboard.press("Escape");
     await page.locator("h1").click();
-    await page.keyboard.press("g");
-    await page.keyboard.press("b");
-    await expect(page).toHaveURL(/\/board$/);
-    await page.keyboard.press("g");
-    await page.keyboard.press("s");
-    await expect(page).toHaveURL(/\/settings$/);
+    await goWithKeys(page, "b", /\/board$/);
+    await goWithKeys(page, "s", /\/settings$/);
     await page.keyboard.press("n");
     await expect(page).toHaveURL(/\/inbox$/);
     await expect(page.getByRole("textbox", { name: "Add a task" })).toBeFocused();

@@ -128,3 +128,54 @@ describe("reminders to a closed app", () => {
     await t.close();
   });
 });
+
+describe("reminders on several devices", () => {
+  const LAPTOP = { ...DEVICE, endpoint: "https://fcm.googleapis.com/fcm/send/laptop" };
+
+  it("each device gets its own, at its own number of minutes before", async () => {
+    const { t, push, sam, clock } = await setup();
+    // The phone wants 15 minutes' warning; the laptop is told at the time itself.
+    await sam.post("/api/push/subscribe", { ...DEVICE, before: 15 });
+    await sam.post("/api/push/subscribe", LAPTOP);
+    await sam.post("/api/sync", { cursor: 0, changes: [task("train", "Leave for the train", localIn(10))] });
+    expect(await (await clock()).json()).toEqual({ sent: 1, gone: 0, failed: 0 });
+    expect(push.sent.map((s) => s.target.endpoint)).toEqual([FCM]);
+
+    // Ten minutes later it is the laptop's turn, and the phone is not told again.
+    vi.useFakeTimers({ now: Date.now() + 11 * 60_000, toFake: ["Date"] });
+    try {
+      expect(await (await clock()).json()).toEqual({ sent: 1, gone: 0, failed: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(push.sent.map((s) => s.target.endpoint)).toEqual([FCM, LAPTOP.endpoint]);
+    await t.close();
+  });
+
+  it("one that could not be sent is tried again a minute later, and only that one", async () => {
+    let broken = true;
+    const got: string[] = [];
+    const t = await testApp(KEYS, {
+      push: async (target) => {
+        if (broken && target.endpoint === FCM) throw new Error("the push service is busy");
+        got.push(target.endpoint);
+        return "sent";
+      },
+    });
+    const sam = browser(t.app);
+    await sam.post("/api/auth/sign-up/email", { email: "sam@a.test", username: "sam", name: "Sam", password: PASSWORD, callbackURL: "/verify-email" });
+    await sam.visit(linkFor(t.outbox, "sam@a.test"));
+    const clock = () => t.app(new Request("http://localhost:4173/api/reminders/run", { method: "POST", headers: { authorization: `Bearer ${SECRET}` } }));
+    await sam.post("/api/push/subscribe", DEVICE);
+    await sam.post("/api/push/subscribe", LAPTOP);
+    await sam.post("/api/sync", { cursor: 0, changes: [task("a", "One", localIn(-1))] });
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await (await clock()).json()).toEqual({ sent: 1, gone: 0, failed: 1 });
+    quiet.mockRestore();
+    broken = false;
+    expect(await (await clock()).json()).toEqual({ sent: 1, gone: 0, failed: 0 });
+    expect(got).toEqual([LAPTOP.endpoint, FCM]);
+    expect(await (await clock()).json()).toEqual({ sent: 0, gone: 0, failed: 0 });
+    await t.close();
+  });
+});

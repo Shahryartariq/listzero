@@ -67,8 +67,12 @@ export function TaskSheet() {
 function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
   const store = useStore();
   const navigate = useNavigate();
-  const [title, setTitle] = useState(task.title);
+  // What is in the name field while it is being typed in. Otherwise the field shows the task's own name,
+  // so a change made in another tab or on another device appears here.
+  const [typed, setTyped] = useState<string | null>(null);
+  const title = typed ?? task.title;
   const [newStep, setNewStep] = useState("");
+  const newStepBox = useRef<HTMLInputElement>(null);
   const titleBox = useRef<HTMLTextAreaElement>(null);
   const done = task.completedAt !== null;
   const readOnly = store.readOnly === true;
@@ -92,7 +96,7 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
   const today = store.today;
 
   const saveTitle = (value: string) => {
-    setTitle(value);
+    setTyped(value);
     const clean = value.replace(/\s+/g, " ").trim();
     if (clean) store.updateTask(task.id, { title: clean });
   };
@@ -190,9 +194,7 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
             value={title}
             maxLength={300}
             onChange={(e) => saveTitle(e.target.value.replace(/\n/g, " "))}
-            onBlur={() => {
-              if (!title.trim()) setTitle(task.title);
-            }}
+            onBlur={() => setTyped(null)}
           />
         </div>
         {who && <p className="detail__who">{who}</p>}
@@ -278,23 +280,12 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
                       })
                     }
                   />
-                  <input
-                    className="step__title"
-                    aria-label="Step"
-                    defaultValue={step.title}
-                    maxLength={300}
-                    onBlur={(e) => {
-                      const clean = e.target.value.replace(/\s+/g, " ").trim();
-                      if (!clean) {
-                        e.target.value = step.title;
-                        return;
-                      }
-                      if (clean !== step.title) {
-                        store.updateTask(task.id, {
-                          steps: task.steps.map((s) => (s.id === step.id ? { ...s, title: clean } : s)),
-                        });
-                      }
-                    }}
+                  <StepName
+                    title={step.title}
+                    onRename={(name) =>
+                      store.updateTask(task.id, { steps: task.steps.map((s) => (s.id === step.id ? { ...s, title: name } : s)) })
+                    }
+                    onEnter={() => newStepBox.current?.focus()}
                   />
                   <button
                     type="button"
@@ -311,6 +302,7 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
           {!readOnly && (
             <div className="detail__row" style={{ marginTop: task.steps.length ? "0.5rem" : 0 }}>
               <input
+                ref={newStepBox}
                 className="field"
                 style={{ flex: "1 1 12rem" }}
                 aria-label="New step"
@@ -351,5 +343,30 @@ function TaskEditor({ task, onClose }: { task: Task; onClose(): void }) {
         )}
       </fieldset>
     </Sheet>
+  );
+}
+
+/** A step's name, saved as it is typed like everything else in the sheet. Left empty, it goes back to what it was. */
+function StepName({ title, onRename, onEnter }: { title: string; onRename(name: string): void; onEnter(): void }) {
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <input
+      className="step__title"
+      aria-label="Step"
+      value={typed ?? title}
+      maxLength={300}
+      enterKeyHint="next"
+      onChange={(e) => {
+        setTyped(e.target.value);
+        const clean = e.target.value.replace(/\s+/g, " ").trim();
+        if (clean && clean !== title) onRename(clean);
+      }}
+      onBlur={() => setTyped(null)}
+      onKeyDown={(e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        onEnter();
+      }}
+    />
   );
 }

@@ -131,6 +131,8 @@ export function parseTask(input: string, now: Date = new Date(), off: ReadonlySe
     });
   }
 
+  // True when the day comes from the repeat ("every monday"), not from a day typed on its own.
+  let dayFromRepeat = false;
   if (!off.has("repeat")) {
     const everyDay = new RegExp(`\\bevery\\s+(${DAY_PATTERN})\\b`, "i");
     const found =
@@ -147,6 +149,7 @@ export function parseTask(input: string, now: Date = new Date(), off: ReadonlySe
         if (target === undefined) return false;
         out.repeat = "weekly";
         out.due = weekday(todayDay) === target ? todayDay : nextWeekday(todayDay, target);
+        dayFromRepeat = true;
         return true;
       }) ||
       s.take("repeat", /\b(?:every\s+week|weekly)\b/i, () => {
@@ -214,8 +217,9 @@ export function parseTask(input: string, now: Date = new Date(), off: ReadonlySe
           out.due = day;
           return true;
         }
-        const thisYear = makeDay(base, month, dom);
-        const day = thisYear && thisYear >= todayDay ? thisYear : makeDay(base + 1, month, dom);
+        // Usually this year or the next; 29 February can be up to eight years away.
+        let day: string | null = null;
+        for (let year = base; year <= base + 8 && (!day || day < todayDay); year++) day = makeDay(year, month, dom);
         if (!day) return false;
         out.due = day;
         return true;
@@ -262,15 +266,15 @@ export function parseTask(input: string, now: Date = new Date(), off: ReadonlySe
   }
 
   // A time or a repeat with no day means "today"; a time that has already passed means tomorrow.
-  if (out.due === null && out.time !== null) {
-    const nowTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
-    out.due = out.time > nowTime ? todayDay : addDays(todayDay, 1);
-  }
-  if (out.due === null && out.repeat !== null) {
-    out.due = todayDay;
+  const passed = out.time !== null && out.time <= `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  if (out.due === null && (out.time !== null || out.repeat !== null)) {
+    out.due = passed ? addDays(todayDay, 1) : todayDay;
     if (out.repeat === "weekdays") {
       while (weekday(out.due) === 0 || weekday(out.due) === 6) out.due = addDays(out.due, 1);
     }
+  } else if (dayFromRepeat && out.due === todayDay && passed) {
+    // "every monday 9am" on a Monday at 10: the first one is next Monday.
+    out.due = addDays(todayDay, 7);
   }
 
   out.title = s.text.replace(/\s+/g, " ").trim();

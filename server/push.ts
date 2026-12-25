@@ -6,7 +6,8 @@
  *   GET|POST /api/reminders/run  the outside clock (cron-job.org), every minute: sends what is due
  *
  * A task's reminder is its day and time in the device's time zone, less the minutes before. One that
- * is up to 15 minutes late still goes (the clock missed a minute); each goes once (reminder_sent).
+ * is up to 15 minutes late still goes (the clock missed a minute). Each device gets each reminder once
+ * (reminder_sent); one that could not be sent is tried again the next minute.
  */
 import { and, eq, inArray, lt, notExists, sql } from "drizzle-orm";
 import { LATE_MS, REMIND_CHOICES, reminderText } from "../src/lib/reminders";
@@ -109,11 +110,14 @@ export async function unsubscribe(db: Database, userId: string, raw: unknown): P
     .where(and(eq(pushSubscription.endpoint, endpoint), eq(pushSubscription.userId, userId)));
 }
 
+/** Reminders claimed and sent at the same time: quick, without opening hundreds of connections at once. */
+const TOGETHER = 20;
+
 const ISO_DAY = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
  * Sends every reminder that is due now, once. Called by the outside clock every minute; safe to
- * call twice at once (each reminder is claimed in reminder_sent before it is sent).
+ * call twice at once (each device's reminder is claimed in reminder_sent before it is sent).
  */
 export async function sendDueReminders(
   db: Database,
@@ -123,6 +127,8 @@ export async function sendDueReminders(
   const due = sql<string>`${syncItem.data}->>'due'`;
   const time = sql<string>`${syncItem.data}->>'time'`;
   const occurrence = sql<string>`(${due}) || 'T' || (${time})`;
+  // One claim for each device: two devices can want the same task at different moments.
+  const claim = sql<string>`${occurrence} || ' ' || md5(${pushSubscription.endpoint})`;
   // The moment the task is due, where the device is. Checked shapes first, so a bad row can't stop the run.
   const dueAt = sql`case when ${due} ~ '^\\d{4}-\\d{2}-\\d{2}$' and ${time} ~ '^([01]\\d|2[0-3]):[0-5]\\d$'
     then ((${due}) || ' ' || (${time}))::timestamp at time zone ${pushSubscription.timeZone} end`;
@@ -141,6 +147,7 @@ export async function sendDueReminders(
       title: sql<string>`${syncItem.data}->>'title'`,
       time,
       occurrence,
+      claim,
     })
     .from(pushSubscription)
     .innerJoin(syncItem, and(eq(syncItem.userId, pushSubscription.userId), eq(syncItem.kind, "task")))
@@ -164,52 +171,49 @@ export async function sendDueReminders(
               and(
                 eq(reminderSent.userId, pushSubscription.userId),
                 eq(reminderSent.taskId, syncItem.itemId),
-                eq(reminderSent.occurrence, occurrence),
+                eq(reminderSent.occurrence, claim),
               ),
             ),
         ),
       ),
     );
 
-  // One reminder per task and time, to every device of that person.
-  const groups = new Map<string, typeof rows>();
-  for (const row of rows) {
-    const key = `${row.userId} ${row.taskId} ${row.occurrence}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
-
   let sent = 0;
   let gone = 0;
   let failed = 0;
-  for (const group of groups.values()) {
-    const first = group[0];
-    if (!first) continue;
+  const deliver = async (row: (typeof rows)[number]) => {
+    const message: PushMessage = {
+      title: clip(row.title ?? "A task", 120),
+      body: reminderText(row.time, row.beforeMinutes),
+      tag: `task:${row.taskId}:${row.occurrence}`,
+      url: `/today?task=${encodeURIComponent(row.taskId)}`,
+    };
+    try {
+      const result = await send({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, message);
+      if (result === "gone") {
+        gone++;
+        await db.delete(pushSubscription).where(eq(pushSubscription.endpoint, row.endpoint));
+      } else {
+        sent++;
+      }
+    } catch (caught) {
+      failed++;
+      console.error("[api] reminder", caught);
+      // Given back, so the next minute tries again until it is too late to be of use.
+      await db
+        .delete(reminderSent)
+        .where(and(eq(reminderSent.userId, row.userId), eq(reminderSent.taskId, row.taskId), eq(reminderSent.occurrence, row.claim)));
+    }
+  };
+  for (let i = 0; i < rows.length; i += TOGETHER) {
+    const batch = rows.slice(i, i + TOGETHER);
     const claimed = await db
       .insert(reminderSent)
-      .values({ userId: first.userId, taskId: first.taskId, occurrence: first.occurrence })
+      .values(batch.map((r) => ({ userId: r.userId, taskId: r.taskId, occurrence: r.claim })))
       .onConflictDoNothing()
-      .returning({ taskId: reminderSent.taskId });
-    if (claimed.length === 0) continue;
-    for (const row of group) {
-      const message: PushMessage = {
-        title: clip(row.title ?? "A task", 120),
-        body: reminderText(row.time, row.beforeMinutes),
-        tag: `task:${row.taskId}:${row.occurrence}`,
-        url: `/today?task=${encodeURIComponent(row.taskId)}`,
-      };
-      try {
-        const result = await send({ endpoint: row.endpoint, p256dh: row.p256dh, auth: row.auth }, message);
-        if (result === "gone") {
-          gone++;
-          await db.delete(pushSubscription).where(eq(pushSubscription.endpoint, row.endpoint));
-        } else {
-          sent++;
-        }
-      } catch (caught) {
-        failed++;
-        console.error("[api] reminder", caught);
-      }
-    }
+      .returning({ userId: reminderSent.userId, taskId: reminderSent.taskId, claim: reminderSent.occurrence });
+    const mine = new Set(claimed.map((c) => `${c.userId} ${c.taskId} ${c.claim}`));
+    await Promise.all(batch.filter((r) => mine.has(`${r.userId} ${r.taskId} ${r.claim}`)).map(deliver));
   }
 
   await db.delete(reminderSent).where(lt(reminderSent.sentAt, new Date(now.getTime() - 3 * 86_400_000)));

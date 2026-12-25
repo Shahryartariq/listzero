@@ -116,6 +116,15 @@ describe("readData", () => {
     expect(data?.tasks.map((t) => t.repeatDay)).toEqual([31, undefined, undefined, undefined]);
   });
 
+  it("does not take a moment no date can hold", () => {
+    const read = (completedAt: number, createdAt = 1) =>
+      readData({ version: 1, lists: [], tasks: [{ id: "a", title: "A", completedAt, createdAt }], settings: {} })!.tasks[0]!;
+    expect(read(1e300).completedAt).toBeNull();
+    expect(read(8.64e15 + 1).completedAt).toBeNull();
+    expect(read(1_700_000_000_000).completedAt).toBe(1_700_000_000_000);
+    expect(Number.isNaN(new Date(read(1, 1e300).createdAt).getTime())).toBe(false);
+  });
+
   it("caps very long text", () => {
     const data = readData({ version: 1, tasks: [{ id: "a", title: "x".repeat(1000), notes: "n".repeat(9000) }] });
     expect(data?.tasks[0]?.title).toHaveLength(300);

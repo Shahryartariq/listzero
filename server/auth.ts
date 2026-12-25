@@ -10,8 +10,10 @@ import { admin, haveIBeenPwned, lastLoginMethod, twoFactor, username } from "bet
 import { createAccessControl } from "better-auth/plugins/access";
 import { defaultStatements } from "better-auth/plugins/admin/access";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { confirmEmailChange, deleteAccount, resetPassword, verifyEmail, verifyNewEmail, type Mailer } from "./email";
+import { eq } from "drizzle-orm";
+import { confirmEmailChange, deleteAccount, resetPassword, signedUpAgain, verifyEmail, verifyNewEmail, type Mailer } from "./email";
 import type { ServerConfig } from "./env";
+import { clip } from "../src/lib/text";
 import * as schema from "./schema";
 import { checkRole, roleFor, signInMethodOf } from "./admin";
 import { deleteOwnedLists } from "./shared";
@@ -47,6 +49,13 @@ function requestTypeOf(token: string): string | null {
   }
 }
 
+/** Names go into emails and to everyone in a shared list: one line, no longer than the app lets you type. */
+export const MAX_PERSON_NAME = 80;
+const tidyName = (name: unknown) => (typeof name === "string" ? clip(name.replace(/\s+/g, " ").trim(), MAX_PERSON_NAME).trim() : "");
+
+/** Where a reset link asked for by a repeated sign-up lands: the same page, marked so the email can say why. */
+const AFTER_SIGN_UP = "/reset-password?from=sign-up";
+
 export interface AuthDeps {
   db: Database;
   config: ServerConfig;
@@ -56,7 +65,7 @@ export interface AuthDeps {
 }
 
 export function createAuth({ db, config, mailer, background }: AuthDeps) {
-  return betterAuth({
+  const auth = betterAuth({
     appName: APP_NAME,
     baseURL: config.baseURL,
     secret: config.secret,
@@ -70,7 +79,20 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
       resetPasswordTokenExpiresIn: ONE_HOUR,
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
-        await mailer({ to: user.email, ...resetPassword(user.name, url) });
+        const again = new URL(url).searchParams.get("callbackURL") === AFTER_SIGN_UP;
+        await mailer({ to: user.email, ...(again ? signedUpAgain(url) : resetPassword(user.name, url)) });
+      },
+      // The browser is told the same as for a new address, so nobody can find out who has an account.
+      // The owner gets a way in by email instead. It is a link to choose a password, never one that
+      // only confirms the account: someone else may have made it, with a password of theirs.
+      onExistingUserSignUp: async ({ user }) => {
+        await auth.api.requestPasswordReset({ body: { email: user.email, redirectTo: AFTER_SIGN_UP } });
+      },
+      // The link in the email proves the address is theirs, as confirming it would.
+      onPasswordReset: async ({ user }) => {
+        if (user.emailVerified) return;
+        await db.update(schema.user).set({ emailVerified: true, updatedAt: new Date() }).where(eq(schema.user.id, user.id));
+        await checkRole(db, user.id, config.adminEmails, config.verificationRequired);
       },
     },
     emailVerification: {
@@ -152,7 +174,7 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
         create: {
           // ADMIN_EMAILS decides, whatever role a request asked for.
           before: async (user) => ({
-            data: { ...user, role: roleFor(user, config.adminEmails, config.verificationRequired) },
+            data: { ...user, name: tidyName(user.name), role: roleFor(user, config.adminEmails, config.verificationRequired) },
           }),
         },
         update: {
@@ -160,6 +182,7 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
           // may change one: "Make admin" and its API are refused.
           before: async (data) => {
             if ("role" in data) return false;
+            if ("name" in data) return { data: { ...data, name: tidyName(data.name) } };
           },
           // A changed email can make someone an admin, or stop them being one.
           after: async (user) => {
@@ -213,6 +236,7 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
         : []),
     ],
   });
+  return auth;
 }
 
 export type Auth = ReturnType<typeof createAuth>;

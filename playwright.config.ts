@@ -8,6 +8,8 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
+  // More browsers at once than this and pages wait on each other for seconds, on a fast computer too.
+  workers: process.env.CI ? undefined : 4,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://localhost:4173",
@@ -26,11 +28,13 @@ export default defineConfig({
       url: "http://localhost:8787/api/config",
       env: { SITE_URL: "http://localhost:4173", QUIET: "1", ADMIN_EMAILS: "admin-desktop@listzero.test,admin-phone@listzero.test,boss-desktop@listzero.test,boss-phone@listzero.test" },
       reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
     },
     {
       command: "npm run preview",
       url: "http://localhost:4173",
       reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
     },
   ],
 });

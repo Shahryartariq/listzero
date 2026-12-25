@@ -90,3 +90,39 @@ test("the details are one row of chips, and a day from the calendar shows on its
   await expect(dayChip).toHaveText("No day");
   await expect(sheet.getByRole("combobox", { name: "Time" })).toHaveCount(0);
 });
+
+test("a step can be renamed: Enter goes on to the next one, and Escape does not lose the new name", async ({ page }) => {
+  await page.goto("/today?task=seed-1");
+  const sheet = page.getByRole("dialog");
+  const step = sheet.getByRole("textbox", { name: "Step", exact: true });
+  await sheet.getByLabel("New step").fill("Open the draft");
+  await sheet.getByLabel("New step").press("Enter");
+  await step.fill("Open the old draft");
+  await step.press("Enter");
+  await expect(sheet.getByLabel("New step")).toBeFocused();
+  await expect(sheet.getByRole("checkbox", { name: "Mark step “Open the old draft” as done" })).toBeVisible();
+
+  await step.fill("Open the first draft");
+  await step.press("Escape");
+  await expect(sheet).toBeHidden();
+  await page.goto("/today?task=seed-1");
+  await expect(step).toHaveValue("Open the first draft");
+
+  // An emptied name goes back to what it was.
+  await step.fill("");
+  await sheet.getByLabel("New step").focus();
+  await expect(step).toHaveValue("Open the first draft");
+});
+
+test("a name changed in another tab shows in an open sheet", async ({ page, context }) => {
+  await page.goto("/today?task=seed-1");
+  await page.getByRole("dialog").getByLabel("New step").fill("Open the draft");
+  await page.getByRole("dialog").getByLabel("New step").press("Enter");
+  const other = await context.newPage();
+  await other.goto("/today?task=seed-1");
+  await other.getByRole("dialog").getByLabel("Task name").fill("Write the yearly report");
+  await other.getByRole("dialog").getByRole("textbox", { name: "Step", exact: true }).fill("Find the draft");
+  await other.getByRole("dialog").getByLabel("New step").focus();
+  await expect(page.getByRole("dialog").getByLabel("Task name")).toHaveValue("Write the yearly report");
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Step", exact: true })).toHaveValue("Find the draft");
+});

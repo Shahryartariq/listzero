@@ -244,9 +244,13 @@ export function pendingChanges(s: Space): SharedChange[] {
  * one because this one was full) stays, field by field, and goes out with the next sync.
  */
 export function applyReply(now: Space, base: Space, reply: SharedReply, sent: SharedChange[] = pendingChanges(base)): Space {
-  const lists = reply.lists;
+  // A list made or joined here since the request left isn't in the reply yet. It isn't gone.
+  const before = new Set([...base.lists, ...reply.lists].map((l) => l.id));
+  const lists = [...reply.lists, ...now.lists.filter((l) => !before.has(l.id))];
   const inList = new Set(lists.map((l) => l.id));
-  let tasks = now.tasks.filter((t) => t.listId && inList.has(t.listId));
+  // By list and id, so a long reply doesn't look through every task for each change.
+  const byKey = new Map<string, Task>();
+  for (const t of now.tasks) if (t.listId && inList.has(t.listId)) byKey.set(keyOf(t.listId, t.id), t);
   const known = Object.fromEntries(Object.entries(now.known).filter(([key]) => inList.has(key.split(":")[0] ?? "")));
   const cursors: Record<string, number> = {};
   for (const list of lists) cursors[list.id] = now.cursors[list.id] ?? 0;
@@ -258,31 +262,29 @@ export function applyReply(now: Space, base: Space, reply: SharedReply, sent: Sh
     cursors[listId] = page.cursor;
     for (const change of page.changes) {
       const key = keyOf(listId, change.id);
-      const local = tasks.find((t) => t.listId === listId && t.id === change.id);
+      const local = byKey.get(key);
       if (change.data === null) {
         delete known[key];
         // Edited here since the request left: it comes back, with the next sync.
-        if (!local || same(local, baseTasks.get(key))) tasks = tasks.filter((t) => !(t.listId === listId && t.id === change.id));
+        if (same(local, baseTasks.get(key))) byKey.delete(key);
         continue;
       }
       const server: Task = { ...change.data, listId };
       // What the server has had from here: this task as it was sent, or as it was last received.
-      const before = told.has(key) ? baseTasks.get(key) : now.known[key];
+      const had = told.has(key) ? baseTasks.get(key) : now.known[key];
       known[key] = server;
       // Deleted here, and the server doesn't know yet: it stays deleted.
       if (!local && (now.known[key] || baseTasks.has(key))) continue;
-      if (local && !same(local, before)) {
+      if (local && !same(local, had)) {
         // Keep the fields changed here that it hasn't had; take the rest from the server.
-        const mine = FIELDS.filter((f) => !same(local[f], before?.[f]));
-        const merged = { ...server, ...Object.fromEntries(mine.map((f) => [f, local[f]])) } as Task;
-        tasks = tasks.map((t) => (t === local ? merged : t));
-      } else if (local) {
-        tasks = tasks.map((t) => (t === local ? server : t));
+        const mine = FIELDS.filter((f) => !same(local[f], had?.[f]));
+        byKey.set(key, { ...server, ...Object.fromEntries(mine.map((f) => [f, local[f]])) } as Task);
       } else {
-        tasks = [...tasks, server];
+        byKey.set(key, server);
       }
     }
   }
+  let tasks = [...byKey.values()];
   // A list this person can only view (made view-only while edits here waited) shows what the server
   // has: edits made here can't be sent, and kept they would wait forever.
   const viewOnly = new Set(lists.filter((l) => l.role === "view").map((l) => l.id));
@@ -302,6 +304,10 @@ export function applyReply(now: Space, base: Space, reply: SharedReply, sent: Sh
 
 /** A shared list, shaped like one of the person's own lists, for the screens that show lists. */
 export const asTaskList = (list: SharedList): TaskList => ({ id: list.id, name: list.name, color: list.color, createdAt: 0 });
+
+/** How many others are in a list, in words. */
+export const sharedWith = (others: number) =>
+  others <= 0 ? "Shared with nobody yet" : `Shared with ${others} ${others === 1 ? "person" : "people"}`;
 
 /** "Abdullah is on it", "You are on it". */
 export const onItLabel = (name: string) => `${name} ${name === "You" ? "are" : "is"} on it`;

@@ -126,3 +126,15 @@ test.describe("every screen size", () => {
     expect(big).toBe(18);
   });
 });
+
+test("on a tablet, where the sidebar is a strip, the Menu page still reads like a page", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 1100 });
+  await page.goto("/menu");
+  const menu = page.getByRole("main");
+  const heading = menu.getByText("Lists", { exact: true });
+  const link = menu.getByRole("link", { name: "Inbox" });
+  await expect(heading).toBeVisible();
+  const [h, l] = [(await heading.boundingBox())!, (await link.boundingBox())!];
+  expect(Math.abs(h.x - l.x)).toBeLessThan(24);
+  await expect(menu.getByText("Lists", { exact: true }).locator("..")).toHaveCSS("border-top-width", "0px");
+});

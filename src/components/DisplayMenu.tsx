@@ -15,6 +15,7 @@ import { useStore } from "../state/store-context";
 import { useDisplay } from "../state/useDisplay";
 import { Icon, type IconName } from "./Icon";
 import { Picker } from "./Picker";
+import { onOptionKeys, tabStop } from "./optionKeys";
 
 const LAYOUT_LABEL: Record<Layout, { label: string; icon: IconName }> = {
   list: { label: "List", icon: "list" },
@@ -123,7 +124,7 @@ export function DisplayMenu({ view, byList = false }: DisplayMenuProps) {
             <span className="label" id="layout-label">
               Layout
             </span>
-            <div className="layouts" role="radiogroup" aria-labelledby="layout-label">
+            <div className="layouts" role="radiogroup" onKeyDown={onOptionKeys} aria-labelledby="layout-label">
               {LAYOUTS.map((layout) => (
                 <button
                   key={layout}
@@ -131,6 +132,7 @@ export function DisplayMenu({ view, byList = false }: DisplayMenuProps) {
                   role="radio"
                   className="layout-opt"
                   aria-checked={display.layout === layout}
+                  tabIndex={tabStop(display.layout === layout)}
                   onClick={() => update({ layout })}
                 >
                   <Icon name={LAYOUT_LABEL[layout].icon} size={18} />

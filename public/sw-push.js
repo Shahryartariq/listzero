@@ -1,7 +1,8 @@
 /*
  * Reminders, in the service worker (vite.config.ts adds this file to the one Workbox writes).
  * A push from the server is shown as a notification; a click on any Listzero notification opens
- * the task in a Listzero window that is already open, or in a new one.
+ * the task in a Listzero window that is already open, or in a new one. A window this service worker
+ * does not control (after a hard reload, say) can't be sent to a page, so it is left as it is.
  */
 self.addEventListener("push", (event) => {
   let data = {};
@@ -28,7 +29,7 @@ self.addEventListener("notificationclick", (event) => {
   if (url.origin !== self.location.origin) return;
   event.waitUntil(
     (async () => {
-      const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      const open = await self.clients.matchAll({ type: "window" });
       for (const client of open) {
         if ("focus" in client) {
           await client.focus();

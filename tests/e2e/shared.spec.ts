@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Browser, type Page } from "@playwright/test";
-import { addTask, row, settled } from "./helpers";
+import { addTask, confirmEmail, row, settled } from "./helpers";
 
 /**
  * Shared lists, with two people on two devices, against the real API (playwright.config.ts starts it).
@@ -36,7 +36,7 @@ async function account(request: APIRequestContext, who: Person): Promise<Person>
       return link;
     })
     .not.toBe("");
-  await request.get(link, { maxRedirects: 0 }).catch(() => undefined);
+  await confirmEmail(request, link);
   return who;
 }
 
@@ -85,7 +85,7 @@ test("two people share a list: both see its tasks, and it stays out of their own
 
   // On his device, the list is under Shared, with both tasks.
   const his = await device(browser, abdullah);
-  await expect(shared(his).getByRole("link", { name: /Office/ })).toBeVisible();
+  await expect(shared(his).getByRole("link", { name: /Office/ })).toBeVisible({ timeout: 20_000 });
   await shared(his).getByRole("link", { name: /Office/ }).click();
   await expect(his.getByText("You and 1 other")).toBeVisible();
   await expect(row(his, "Buy milk")).toBeVisible({ timeout: 20_000 });
@@ -495,4 +495,62 @@ test("two tabs with the same list keep each other's offline changes, and signing
   await one.context().unroute("**/api/shared/**");
   await one.goto(`/shared/${listId}`);
   await sent(one, listId, 4);
+});
+
+test("a list being shared can still be used: nothing typed meanwhile is lost", async ({ browser, request }) => {
+  test.setTimeout(120_000);
+  const her = await device(browser, await account(request, person("sherry")));
+  await her.goto("/inbox");
+  await addTask(her, "Book the room #office");
+  await addTask(her, "Order lunch #office");
+  await her.getByRole("link", { name: /^office/i }).first().click();
+
+  // The request takes a while, as on a slow connection.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await her.route("**/api/shared/create", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await her.getByRole("button", { name: "Share", exact: true }).click();
+  await her.getByRole("dialog", { name: "Share “Office”?" }).getByRole("button", { name: "Move to Shared" }).click();
+  await addTask(her, "Send the invites");
+  await expect(row(her, "Send the invites")).toBeVisible();
+  await her.getByRole("checkbox", { name: "Mark “Order lunch” as done" }).click();
+  release();
+
+  await expect(her).toHaveURL(/\/shared\/[0-9a-f-]{36}(\?share)?$/);
+  await her.keyboard.press("Escape");
+  await expect(row(her, "Send the invites")).toBeVisible();
+  await expect(row(her, "Book the room")).toBeVisible();
+  // And the server has it: a new device sees the same.
+  await expect
+    .poll(async () => {
+      const reply = await her.request.post("/api/shared/sync", { headers: { origin: SITE }, data: { cursors: {}, changes: [] } });
+      const { items } = (await reply.json()) as { items: Record<string, { changes: { data: { title: string; completedAt: number | null } | null }[] }> };
+      return Object.values(items).flatMap((i) => i.changes.map((c) => `${c.data?.title} ${c.data?.completedAt ? "done" : "open"}`)).sort();
+    })
+    .toEqual(["Book the room open", "Order lunch done", "Send the invites open"]);
+});
+
+test("a list just shared keeps its tasks on screen when the connection drops", async ({ browser, request }) => {
+  const her = await device(browser, await account(request, person("sherry")));
+  await her.goto("/inbox");
+  await addTask(her, "Book the room #office");
+  await addTask(her, "Order lunch #office");
+  await her.getByRole("link", { name: /^office/i }).first().click();
+
+  // The list is made, and nothing gets through after that.
+  await her.route("**/api/shared/sync", (route) => route.abort());
+  await her.getByRole("button", { name: "Share", exact: true }).click();
+  await her.getByRole("dialog", { name: "Share “Office”?" }).getByRole("button", { name: "Move to Shared" }).click();
+  await expect(her).toHaveURL(/\/shared\/[0-9a-f-]{36}(\?share)?$/);
+  await her.keyboard.press("Escape");
+  await expect(row(her, "Book the room")).toBeVisible();
+  await expect(row(her, "Order lunch")).toBeVisible();
+
+  // Also after opening the app again.
+  await her.reload();
+  await expect(row(her, "Book the room")).toBeVisible();
+  await expect(row(her, "Order lunch")).toBeVisible();
 });

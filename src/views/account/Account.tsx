@@ -6,7 +6,7 @@ import { authClient, type SessionUser } from "../../account/client";
 import { useAccountConfig, type AccountConfig } from "../../account/config";
 import { authMessage, checkEmail, checkPassword, checkUsername } from "../../account/messages";
 import { SignOutSheet, syncLabel } from "../../account/parts";
-import { CannotReach, FormMessage, GoogleMark, PasswordField, TextField } from "../../account/ui";
+import { CannotReach, FormMessage, LoadingPage, GoogleMark, PasswordField, TextField } from "../../account/ui";
 import { Confirm } from "../../components/Sheet";
 import { describeDevice } from "../../account/devices";
 import { isAdminRole } from "../../account/roles";
@@ -750,7 +750,7 @@ export function Account() {
     if (userId) reload();
   }, [userId, reload]);
 
-  if (config === null || (session.isPending && !session.data)) return null;
+  if (config === null || (session.isPending && !session.data)) return <LoadingPage title="Account" />;
   if (!config.accounts) return <Navigate to="/today" replace />;
   if (!session.data) {
     if (session.error) return <CannotReach title="Account" onRetry={() => void session.refetch()} />;

@@ -110,6 +110,11 @@ async function requireRole(db: Database, listId: string, userId: string, allowed
 
 /** Everything the app shows about the lists a person is in. */
 export async function listsFor(db: Database, userId: string, site: string): Promise<ListInfo[]> {
+  return (await readLists(db, userId, site)).map((l) => l.info);
+}
+
+/** The same, with each list's own change number. */
+async function readLists(db: Database, userId: string, site: string): Promise<{ info: ListInfo; rev: number }[]> {
   const mine = await db
     .select({ listId: sharedMember.listId, role: sharedMember.role })
     .from(sharedMember)
@@ -126,7 +131,7 @@ export async function listsFor(db: Database, userId: string, site: string): Prom
   const invited = await db.select().from(sharedInvite).where(inArray(sharedInvite.listId, ids)).orderBy(asc(sharedInvite.createdAt));
   return lists.map((list) => {
     const role = mine.find((m) => m.listId === list.id)!.role as Role;
-    return {
+    const info: ListInfo = {
       id: list.id,
       name: list.name,
       color: readColor(list.color),
@@ -140,18 +145,22 @@ export async function listsFor(db: Database, userId: string, site: string): Prom
           ? invited.filter((i) => i.listId === list.id).map((i) => ({ email: i.email, role: i.role === "view" ? "view" : "edit" }))
           : [],
     };
+    return { info, rev: list.rev };
   });
 }
 
 /**
  * People invited by email before they had an account join when they first sync with a confirmed
- * email address that matches. Until it is confirmed, anyone could claim the address.
+ * email address that matches. Until it is confirmed, anyone could claim the address. An invite waits
+ * while the person is in as many lists as one person may have.
  */
 export async function claimInvites(db: Database, userId: string, email: string, verified: boolean): Promise<void> {
   if (!verified) return;
   const address = email.trim().toLowerCase();
-  const waiting = await db.select().from(sharedInvite).where(eq(sharedInvite.email, address));
-  for (const invite of waiting) {
+  const waiting = await db.select().from(sharedInvite).where(eq(sharedInvite.email, address)).orderBy(asc(sharedInvite.createdAt));
+  if (waiting.length === 0) return;
+  const room = Math.max(0, MAX_SHARED_LISTS - (await countLists(db, userId)));
+  for (const invite of waiting.slice(0, room)) {
     await db.insert(sharedMember).values({ listId: invite.listId, userId, role: invite.role }).onConflictDoNothing();
     await db.delete(sharedInvite).where(and(eq(sharedInvite.listId, invite.listId), eq(sharedInvite.email, address)));
   }
@@ -169,6 +178,18 @@ async function countPeople(db: Database, listId: string): Promise<number> {
   const [members] = await db.select({ count: sql<number>`count(*)::int` }).from(sharedMember).where(eq(sharedMember.listId, listId));
   const [invites] = await db.select({ count: sql<number>`count(*)::int` }).from(sharedInvite).where(eq(sharedInvite.listId, listId));
   return (members?.count ?? 0) + (invites?.count ?? 0);
+}
+
+/**
+ * Changes to who is in a list take turns: `work` runs while nobody else is changing this list, so
+ * what it checks (the owner, how many people) is still true when it writes.
+ */
+function inTurn<T>(db: Database, listId: string, work: (tx: Database, list: { name: string }) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
+    const [list] = await tx.select({ name: sharedList.name }).from(sharedList).where(eq(sharedList.id, listId)).for("no key update");
+    if (!list) throw notFound();
+    return work(tx, list);
+  });
 }
 
 // ---------------------------------------------------------------- owning and sharing
@@ -227,44 +248,46 @@ export async function invite(
   body: Record<string, unknown>,
 ): Promise<{ email: string; listName: string } | null> {
   const listId = readListId(body.listId);
-  await requireRole(db, listId, userId, ["owner"]);
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (!EMAIL.test(email)) throw bad("That doesn't look like an email address");
-  const role = isRole(body.role) ? body.role : "edit";
-  const [list] = await db.select({ name: sharedList.name }).from(sharedList).where(eq(sharedList.id, listId));
-  const [person] = await db
-    .select({ id: user.id, verified: user.emailVerified })
-    .from(user)
-    .where(eq(sql`lower(${user.email})`, email));
+  return inTurn(db, listId, async (tx, list) => {
+    await requireRole(tx, listId, userId, ["owner"]);
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!EMAIL.test(email)) throw bad("That doesn't look like an email address");
+    const role = isRole(body.role) ? body.role : "edit";
+    const [person] = await tx
+      .select({ id: user.id, verified: user.emailVerified })
+      .from(user)
+      .where(eq(sql`lower(${user.email})`, email));
 
-  if (person?.id === userId) throw bad("That's you");
-  if (person && (await roleOf(db, listId, person.id))) {
-    await db.update(sharedMember).set({ role }).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, person.id), sql`${sharedMember.role} <> 'owner'`));
-    return null;
-  }
-  if ((await countPeople(db, listId)) >= MAX_PEOPLE) {
-    throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
-  }
-  if (person?.verified) {
-    await takeInviteSlot(db, userId);
-    await db.insert(sharedMember).values({ listId, userId: person.id, role }).onConflictDoNothing();
-    return { email, listName: list?.name ?? "a list" };
-  }
-  // Asked again for someone still waiting: their role changes, and they get no second email the same day.
-  const [waiting] = await db
-    .select({ createdAt: sharedInvite.createdAt })
-    .from(sharedInvite)
-    .where(and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, email)));
-  if (waiting && Date.now() - new Date(waiting.createdAt).getTime() < 24 * HOUR) {
-    await db.update(sharedInvite).set({ role }).where(and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, email)));
-    return null;
-  }
-  await takeInviteSlot(db, userId);
-  await db
-    .insert(sharedInvite)
-    .values({ listId, email, role })
-    .onConflictDoUpdate({ target: [sharedInvite.listId, sharedInvite.email], set: { role, createdAt: sql`now()` } });
-  return { email, listName: list?.name ?? "a list" };
+    if (person?.id === userId) throw bad("That's you");
+    if (person && (await roleOf(tx, listId, person.id))) {
+      await tx.update(sharedMember).set({ role }).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, person.id), sql`${sharedMember.role} <> 'owner'`));
+      return null;
+    }
+    const theirInvite = and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, email));
+    const [waiting] = await tx.select({ createdAt: sharedInvite.createdAt }).from(sharedInvite).where(theirInvite);
+    // Someone already waiting has their place.
+    if (!waiting && (await countPeople(tx, listId)) >= MAX_PEOPLE) {
+      throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
+    }
+    // In as many lists as one person may have, the invite waits like one to a new address.
+    if (person?.verified && (await countLists(tx, person.id)) < MAX_SHARED_LISTS) {
+      await takeInviteSlot(tx, userId);
+      await tx.insert(sharedMember).values({ listId, userId: person.id, role }).onConflictDoNothing();
+      if (waiting) await tx.delete(sharedInvite).where(theirInvite);
+      return { email, listName: list.name };
+    }
+    // Asked again for someone still waiting: their role changes, and they get no second email the same day.
+    if (waiting && Date.now() - new Date(waiting.createdAt).getTime() < 24 * HOUR) {
+      await tx.update(sharedInvite).set({ role }).where(theirInvite);
+      return null;
+    }
+    await takeInviteSlot(tx, userId);
+    await tx
+      .insert(sharedInvite)
+      .values({ listId, email, role })
+      .onConflictDoUpdate({ target: [sharedInvite.listId, sharedInvite.email], set: { role, createdAt: sql`now()` } });
+    return { email, listName: list.name };
+  });
 }
 
 /**
@@ -293,37 +316,39 @@ async function takeInviteSlot(db: Database, userId: string): Promise<void> {
 /** Changes someone's role, makes them the owner, or takes them (or a waiting invite) out. Owner only. */
 export async function changeMember(db: Database, userId: string, body: Record<string, unknown>): Promise<void> {
   const listId = readListId(body.listId);
-  await requireRole(db, listId, userId, ["owner"]);
-  if (typeof body.email === "string") {
-    // A waiting invite.
-    await db.delete(sharedInvite).where(and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, body.email.trim().toLowerCase())));
-    return;
-  }
-  const target = typeof body.userId === "string" && UUID.test(body.userId) ? body.userId : null;
-  if (!target || target === userId) throw bad("Choose someone else in the list");
-  const theirs = await roleOf(db, listId, target);
-  if (!theirs) throw notFound();
-  if (body.remove === true) {
-    await db.delete(sharedMember).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, target)));
-    return;
-  }
-  if (body.role === "owner") {
-    await db.transaction(async (tx) => {
-      await tx.update(sharedMember).set({ role: "edit" }).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, userId)));
-      await tx.update(sharedMember).set({ role: "owner" }).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, target)));
-    });
-    return;
-  }
-  if (!isRole(body.role)) throw bad("role is owner, edit or view");
-  await db.update(sharedMember).set({ role: body.role }).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, target)));
+  await inTurn(db, listId, async (tx) => {
+    await requireRole(tx, listId, userId, ["owner"]);
+    if (typeof body.email === "string") {
+      // A waiting invite.
+      await tx.delete(sharedInvite).where(and(eq(sharedInvite.listId, listId), eq(sharedInvite.email, body.email.trim().toLowerCase())));
+      return;
+    }
+    const target = typeof body.userId === "string" && UUID.test(body.userId) ? body.userId : null;
+    if (!target || target === userId) throw bad("Choose someone else in the list");
+    if (!(await roleOf(tx, listId, target))) throw notFound();
+    const member = (id: string) => and(eq(sharedMember.listId, listId), eq(sharedMember.userId, id));
+    if (body.remove === true) {
+      await tx.delete(sharedMember).where(member(target));
+      return;
+    }
+    if (body.role === "owner") {
+      await tx.update(sharedMember).set({ role: "edit" }).where(member(userId));
+      await tx.update(sharedMember).set({ role: "owner" }).where(member(target));
+      return;
+    }
+    if (!isRole(body.role)) throw bad("role is owner, edit or view");
+    await tx.update(sharedMember).set({ role: body.role }).where(member(target));
+  });
 }
 
 /** Takes the list out of your sidebar. The owner has to hand it on, or delete it, first. */
 export async function leave(db: Database, userId: string, body: Record<string, unknown>): Promise<void> {
   const listId = readListId(body.listId);
-  const role = await requireRole(db, listId, userId, ["edit", "view", "owner"]);
-  if (role === "owner") throw forbidden("Make someone else the owner first, or delete the list");
-  await db.delete(sharedMember).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, userId)));
+  await inTurn(db, listId, async (tx) => {
+    const role = await requireRole(tx, listId, userId, ["edit", "view", "owner"]);
+    if (role === "owner") throw forbidden("Make someone else the owner first, or delete the list");
+    await tx.delete(sharedMember).where(and(eq(sharedMember.listId, listId), eq(sharedMember.userId, userId)));
+  });
 }
 
 /** Deletes the list and its tasks for everyone. Owner only. */
@@ -376,10 +401,12 @@ export async function join(db: Database, userId: string, body: Record<string, un
   const list = await listByToken(db, body.token);
   if (await roleOf(db, list.id, userId)) return list.id;
   if (list.access !== "link") throw notFound();
-  if ((await countPeople(db, list.id)) >= MAX_PEOPLE) throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
   if ((await countLists(db, userId)) >= MAX_SHARED_LISTS) throw new SharedError(409, "LIMIT", `You can be in at most ${MAX_SHARED_LISTS} shared lists`);
-  await db.insert(sharedMember).values({ listId: list.id, userId, role: list.linkRole === "view" ? "view" : "edit" }).onConflictDoNothing();
-  return list.id;
+  return inTurn(db, list.id, async (tx) => {
+    if ((await countPeople(tx, list.id)) >= MAX_PEOPLE) throw new SharedError(409, "LIMIT", `A shared list holds at most ${MAX_PEOPLE} people`);
+    await tx.insert(sharedMember).values({ listId: list.id, userId, role: list.linkRole === "view" ? "view" : "edit" }).onConflictDoNothing();
+    return list.id;
+  });
 }
 
 // ---------------------------------------------------------------- sync
@@ -458,6 +485,59 @@ function stamp(next: Task, userId: string, before: Task | null, claim = true): T
   };
 }
 
+type Page = SharedSyncReply["items"][string];
+
+/** Writes one device's changes to a list, together, and returns the list's new change number. */
+async function writeChanges(tx: Database, listId: string, userId: string, changes: SharedChange[]): Promise<number> {
+  // Locking the list's row makes members who write at once take turns, so no change number is used twice.
+  const [row] = await tx.select({ rev: sharedList.rev }).from(sharedList).where(eq(sharedList.id, listId)).for("update");
+  if (!row) throw notFound();
+  let rev = row.rev;
+  const stored = new Map(
+    (
+      await tx
+        .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted })
+        .from(sharedItem)
+        .where(and(eq(sharedItem.listId, listId), inArray(sharedItem.itemId, changes.map((c) => c.id))))
+    ).map((r) => [r.id, r]),
+  );
+  const rows: (typeof sharedItem.$inferInsert)[] = [];
+  for (const change of changes) {
+    const found = stored.get(change.id);
+    const current = found && !found.deleted ? readTask(found.data, null) : null;
+    let data: Task | null = null;
+    if (change.data) {
+      // Only the fields this device changed go over what is stored; the rest stay as others left them.
+      const merged: Task =
+        current && change.fields
+          ? { ...current, ...Object.fromEntries(change.fields.map((f) => [f, (change.data as unknown as Record<string, unknown>)[f]])) }
+          : change.data;
+      const checked = readTask({ ...merged, listId }, null);
+      if (!checked) continue;
+      if (found?.deleted && change.fields) continue; // Deleted by someone else meanwhile: it stays deleted.
+      const claim = !change.fields || change.fields.includes("doing") || change.fields.includes("doingBy");
+      data = stamp(checked, userId, current, claim);
+    }
+    rows.push({ listId, itemId: change.id, data, deleted: data === null, rev: ++rev, updatedBy: userId });
+  }
+  for (let i = 0; i < rows.length; i += 500) {
+    await tx
+      .insert(sharedItem)
+      .values(rows.slice(i, i + 500))
+      .onConflictDoUpdate({
+        target: [sharedItem.listId, sharedItem.itemId],
+        set: { data: sql`excluded.data`, deleted: sql`excluded.deleted`, rev: sql`excluded.rev`, updatedBy: userId, updatedAt: sql`now()` },
+      });
+  }
+  await tx.update(sharedList).set({ rev }).where(eq(sharedList.id, listId));
+  const [count] = await tx
+    .select({ count: sql<number>`count(*)::int` })
+    .from(sharedItem)
+    .where(and(eq(sharedItem.listId, listId), eq(sharedItem.deleted, false)));
+  if ((count?.count ?? 0) > MAX_TASKS) throw new SharedError(413, "TOO_MANY_ITEMS", `A list holds at most ${MAX_TASKS} tasks`);
+  return rev;
+}
+
 /** Writes a device's changes (where it may) and sends back what changed in every list it is in. */
 export async function syncShared(
   db: Database,
@@ -465,95 +545,68 @@ export async function syncShared(
   request: SharedSyncRequest,
   site: string,
 ): Promise<SharedSyncReply> {
-  const lists = await listsFor(db, userId, site);
-  const roles = new Map(lists.map((l) => [l.id, l.role]));
+  const lists = await readLists(db, userId, site);
+  const changesOf = new Map<string, SharedChange[]>();
+  for (const change of request.changes) {
+    const own = changesOf.get(change.listId);
+    if (own) own.push(change);
+    else changesOf.set(change.listId, [change]);
+  }
   const items: SharedSyncReply["items"] = {};
   // What one reply may still carry, across all lists (see src/lib/batch.ts).
   let room = REPLY_CHARS;
   const failed: Record<string, string> = {};
 
-  const syncList = async (list: ListInfo) => {
-    const changes = request.changes.filter((c) => c.listId === list.id);
-    const canWrite = roles.get(list.id) !== "view";
-    const result = await db.transaction(async (tx) => {
-      // Locking the list's row makes members who sync at once take turns, so no change is missed.
-      const [row] = await tx.select({ rev: sharedList.rev }).from(sharedList).where(eq(sharedList.id, list.id)).for("update");
-      const before = row?.rev ?? 0;
-      let rev = before;
-      if (canWrite && changes.length > 0) {
-        const stored = await tx
-          .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted })
-          .from(sharedItem)
-          .where(and(eq(sharedItem.listId, list.id), inArray(sharedItem.itemId, changes.map((c) => c.id))));
-        for (const change of changes) {
-          const found = stored.find((s) => s.id === change.id);
-          const current = found && !found.deleted ? readTask(found.data, null) : null;
-          let data: Task | null = null;
-          if (change.data) {
-            // Only the fields this device changed go over what is stored; the rest stay as others left them.
-            const merged: Task =
-              current && change.fields
-                ? { ...current, ...Object.fromEntries(change.fields.map((f) => [f, (change.data as unknown as Record<string, unknown>)[f]])) }
-                : change.data;
-            const checked = readTask({ ...merged, listId: list.id }, null);
-            if (!checked) continue;
-            if (found?.deleted && change.fields) continue; // Deleted by someone else meanwhile: it stays deleted.
-            const claim = !change.fields || change.fields.includes("doing") || change.fields.includes("doingBy");
-            data = stamp(checked, userId, current, claim);
-          }
-          await tx
-            .insert(sharedItem)
-            .values({ listId: list.id, itemId: change.id, data, deleted: data === null, rev: ++rev, updatedBy: userId })
-            .onConflictDoUpdate({
-              target: [sharedItem.listId, sharedItem.itemId],
-              set: { data: sql`excluded.data`, deleted: sql`excluded.deleted`, rev: sql`excluded.rev`, updatedBy: userId, updatedAt: sql`now()` },
-            });
-        }
-        await tx.update(sharedList).set({ rev }).where(eq(sharedList.id, list.id));
-        const [count] = await tx
-          .select({ count: sql<number>`count(*)::int` })
-          .from(sharedItem)
-          .where(and(eq(sharedItem.listId, list.id), eq(sharedItem.deleted, false)));
-        if ((count?.count ?? 0) > MAX_TASKS) throw new SharedError(413, "TOO_MANY_ITEMS", `A list holds at most ${MAX_TASKS} tasks`);
-      }
-
-      const sent = request.cursors[list.id] ?? 0;
-      const reset = sent > before;
-      const cursor = reset ? 0 : sent;
-      // A reply that is already full leaves this list for the next round: its rows are newer than the cursor.
-      if (room <= 0) return { cursor: rev > cursor ? cursor : rev, changes: [], more: rev > cursor, reset };
-      const found = await tx
-        .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted, rev: sharedItem.rev })
-        .from(sharedItem)
-        .where(and(eq(sharedItem.listId, list.id), gt(sharedItem.rev, cursor)))
-        .orderBy(asc(sharedItem.rev))
-        .limit(PAGE + 1);
-      const size = (r: (typeof found)[number]) => JSON.stringify(r.data ?? null).length + 80;
-      const page = upTo(found, PAGE, room, size);
-      const more = found.length > page.length;
-      for (const r of page) room -= size(r);
-      return {
-        cursor: more ? (page.at(-1)?.rev ?? cursor) : rev,
-        changes: page.map((r) => ({ id: r.id, data: r.deleted ? null : readTask(r.data, null) })),
-        more,
-        reset,
-      };
-    });
-    items[list.id] = result;
+  /**
+   * What changed after the number this device last saw. `rev` was read before the tasks are, and a
+   * change is saved together with its number, so every change up to `rev` is found without a lock.
+   * One saved in between is sent now and once more next time, which does no harm.
+   */
+  const changedSince = async (from: Database, listId: string, before: number, rev: number): Promise<Page> => {
+    const sent = request.cursors[listId] ?? 0;
+    const reset = sent > before;
+    const cursor = reset ? 0 : sent;
+    // Nothing new: most lists, most of the time.
+    if (cursor === rev) return { cursor: rev, changes: [], more: false, reset };
+    // A reply that is already full leaves this list for the next round: its rows are newer than the cursor.
+    if (room <= 0) return { cursor, changes: [], more: true, reset };
+    const found = await from
+      .select({ id: sharedItem.itemId, data: sharedItem.data, deleted: sharedItem.deleted, rev: sharedItem.rev })
+      .from(sharedItem)
+      .where(and(eq(sharedItem.listId, listId), gt(sharedItem.rev, cursor)))
+      .orderBy(asc(sharedItem.rev))
+      .limit(PAGE + 1);
+    const size = (r: (typeof found)[number]) => JSON.stringify(r.data ?? null).length + 80;
+    const page = upTo(found, PAGE, room, size);
+    const more = found.length > page.length;
+    for (const r of page) room -= size(r);
+    return {
+      cursor: more ? (page.at(-1)?.rev ?? cursor) : rev,
+      changes: page.map((r) => ({ id: r.id, data: r.deleted ? null : readTask(r.data, null) })),
+      more,
+      reset,
+    };
   };
 
   // One list that can't be synced (it is full, say) must not keep the others from it.
   let first: unknown;
-  for (const list of lists) {
+  for (const { info, rev } of lists) {
+    const changes = info.role === "view" ? [] : (changesOf.get(info.id) ?? []);
     try {
-      await syncList(list);
+      items[info.id] =
+        changes.length > 0
+          ? await db.transaction(async (tx) => {
+              const after = await writeChanges(tx, info.id, userId, changes);
+              return changedSince(tx, info.id, rev, after);
+            })
+          : await changedSince(db, info.id, rev, rev);
     } catch (error) {
       first ??= error;
-      failed[list.id] = error instanceof SharedError ? error.message : "something went wrong";
+      failed[info.id] = error instanceof SharedError ? error.message : "something went wrong";
       if (!(error instanceof SharedError)) console.error("[shared] one list failed", error);
     }
   }
   // Nothing worked: that is the whole request failing, and is reported as such.
   if (lists.length > 0 && Object.keys(failed).length === lists.length) throw first;
-  return { lists, items, ...(Object.keys(failed).length > 0 ? { failed } : {}) };
+  return { lists: lists.map((l) => l.info), items, ...(Object.keys(failed).length > 0 ? { failed } : {}) };
 }

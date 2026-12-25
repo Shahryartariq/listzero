@@ -122,6 +122,18 @@ export const resetPassword = (name: string, url: string) => ({
   }),
 });
 
+/** Someone signed up with an address that already has an account, confirmed or not. */
+export const signedUpAgain = (url: string) => ({
+  subject: "You already have a Listzero account",
+  ...layout({
+    heading: "You already have an account",
+    body: "Someone just signed up for Listzero with this email address, and it already has an account. If it was you, sign in with your password, or choose a new one here. The link works for 1 hour and only once.",
+    action: "Choose a new password",
+    url,
+    footer: "If that was not you, ignore this email. Nothing has changed.",
+  }),
+});
+
 /** To the address in use now: the change only goes ahead once its owner says so. */
 export const confirmEmailChange = (name: string, newEmail: string, url: string) => ({
   subject: "Confirm changing your Listzero email",
