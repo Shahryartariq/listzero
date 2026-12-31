@@ -4,7 +4,7 @@
  * It writes the runner's address to agency/.env, and prints the dashboard's for you to put in Vercel.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -12,6 +12,7 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { verifiedTls } from "../../server/env";
 import { HOME } from "./roster";
+import { readIfThere } from "./workspace";
 
 let admin = process.env.AGENCY_ADMIN_DATABASE_URL?.trim() ?? "";
 if (!admin && process.stdin.isTTY) {
@@ -44,7 +45,7 @@ try {
   await pool.query(readFileSync(join(HOME, "agency/db/grants.sql"), "utf8"));
 
   const file = join(HOME, "agency/.env");
-  const rest = existsSync(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l && !l.startsWith("AGENCY_DATABASE_URL=")) : [];
+  const rest = (readIfThere(file) ?? "").split("\n").filter((l) => l && !l.startsWith("AGENCY_DATABASE_URL="));
   writeFileSync(file, [...rest, `AGENCY_DATABASE_URL=${runner}`, ""].join("\n"), { mode: 0o600 });
   console.log(`The database is ready. The runner's address is in ${file}.`);
   console.log(`\nPut this in Vercel as MANAGER_DATABASE_URL (Production only), then redeploy:\n${web}`);

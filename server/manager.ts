@@ -86,7 +86,7 @@ export function createManager(deps: ManagerDeps) {
     }
     // A file's name changes with what is in it, so the browser may keep it.
     const keep = { "cache-control": "private, max-age=31536000, immutable" };
-    if (asset && /^login|\.woff2$/.test(asset)) return file(`assets/${asset}`, keep);
+    if (asset && (asset.startsWith("login") || asset.endsWith(".woff2"))) return file(`assets/${asset}`, keep);
     switch (await who(request)) {
       case "stranger":
         return missing();

@@ -44,6 +44,15 @@ interface VitestReport {
   testResults: { assertionResults: { fullName: string; status: string; failureMessages: string[] }[] }[];
 }
 
+export function readIfThere(file: string): string | null {
+  try {
+    return readFileSync(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw error;
+  }
+}
+
 export function createWorkspace(options: { root: string; source: string; run: Shell; locked?: boolean }): Workspace {
   const { root, run } = options;
   const repo = join(root, "repo");
@@ -94,11 +103,11 @@ export function createWorkspace(options: { root: string; source: string; run: Sh
       }
       await git(repo, ["fetch", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main"], signal);
       await git(repo, ["checkout", "--force", "--detach", "origin/main"], signal);
-      const lock = join(repo, "package-lock.json");
-      if (existsSync(lock)) {
-        const print = createHash("sha256").update(readFileSync(lock)).digest("hex");
+      const lock = readIfThere(join(repo, "package-lock.json"));
+      if (lock !== null) {
+        const print = createHash("sha256").update(lock).digest("hex");
         const stamp = join(root, ".packages");
-        if (!existsSync(stamp) || readFileSync(stamp, "utf8") !== print) {
+        if (readIfThere(stamp) !== print) {
           rmSync(join(repo, "node_modules"), { recursive: true, force: true });
           const installed = await run("npm", ["ci", "--no-audit", "--no-fund"], { cwd: repo, signal, minutes: 15 });
           if (installed.code !== 0) throw new Error(`Installing packages failed: ${tail(installed.out, 5)}`);
