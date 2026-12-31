@@ -59,6 +59,9 @@ waiting fixes the agents start nothing new.
 one is reached the runner pauses and says so. These are the runner's own sums from list prices, so the limit in the Console
 is the one that can't be passed. Change the file, commit it and rebuild.
 
+The runner asks the database for your commands every two seconds, so the database stays awake while the runner is on. Neon's
+free plan covers about 13 hours of that a day. **Stop** it when you don't need it: Pause keeps the database awake.
+
 ## What the agents can't do
 
 | Rule | What holds it |
