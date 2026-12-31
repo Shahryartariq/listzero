@@ -49,7 +49,8 @@ const attempt = async (name: string, files: Record<string, string>, tests = ["sr
 };
 const fix = { "src/a.ts": "export const double = (n: number): number => n * 2;\n" };
 
-describe("proving a fix", () => {
+// Each of these starts the real tests, type check and lint, some of them twice.
+describe("proving a fix", { timeout: 30_000 }, () => {
   it("accepts one whose test fails before and passes after, and keeps the evidence", async () => {
     const check = await attempt("good", { ...fix, "src/b.test.ts": goodTest, ".proof/x.txt": "note" });
     expect(check.why).toBe("");
