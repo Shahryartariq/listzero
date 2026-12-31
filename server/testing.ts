@@ -6,7 +6,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
-import { createApp } from "./app";
+import { createApp, type AppDeps } from "./app";
 import type { Database } from "./auth";
 import { outboxMailer, type Mail } from "./email";
 import type { PushMessage, PushSender, PushTarget } from "./push";
@@ -27,7 +27,7 @@ export function testPush() {
   return { send, sent, gone };
 }
 
-export async function testApp(env: Record<string, string> = {}, extras: { push?: PushSender } = {}) {
+export async function testApp(env: Record<string, string> = {}, extras: { push?: PushSender; manager?: AppDeps["manager"] } = {}) {
   const { config, missing } = readConfig(
     {
       DATABASE_URL: "pglite://memory",
@@ -43,7 +43,7 @@ export async function testApp(env: Record<string, string> = {}, extras: { push?:
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)) });
   const outbox: Mail[] = [];
-  const app = createApp({ config, missing, db: db as unknown as Database, mailer: outboxMailer(outbox, false), push: extras.push });
+  const app = createApp({ config, missing, db: db as unknown as Database, mailer: outboxMailer(outbox, false), push: extras.push, manager: extras.manager });
   return { app, outbox, db: db as unknown as Database, config, close: () => client.close() };
 }
 
@@ -80,7 +80,7 @@ export function browser(app: (request: Request) => Promise<Response>) {
     } catch {
       data = text;
     }
-    return { status: response.status, data: data as Record<string, unknown> | null, location: response.headers.get("location") };
+    return { status: response.status, data: data as Record<string, unknown> | null, location: response.headers.get("location"), headers: response.headers, text };
   }
 
   return {

@@ -16,5 +16,7 @@ playwright-report
 
 # The API bundle is built from server/ (scripts/build-api.mjs)
 api/_bundle.js
+# So is the Mission Control page (vite.manager.config.ts)
+api/_manager
 # Local database files, if PGLITE_DIR is used
 .pglite

@@ -10,6 +10,7 @@
  *   POST /api/shared/*   shared lists: sync, create, update, invite, accept, decline, member, leave, delete, peek, join
  *   POST /api/admin/*    the admin panel: overview, people, person (admins only; 404 for anyone else)
  *   POST /api/push/*     reminders for a closed app: subscribe, unsubscribe (signed-in only)
+ *   *    /manager, /api/manager/*   Mission Control, for its owner only (server/manager.ts; 404 when it isn't set up)
  *   GET|POST /api/reminders/run   the outside clock sends due reminders (CRON_SECRET; 404 for anyone else)
  */
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -36,6 +37,8 @@ import {
   syncShared,
   updateList,
 } from "./shared";
+import { CHANGES_FACTORS, createManager } from "./manager";
+import type { ManagerDb } from "./manager-data";
 import { PushError, sendDueReminders, subscribe, unsubscribe, type PushSender } from "./push";
 import { readSyncRequest, sync, SyncError } from "./sync";
 
@@ -48,6 +51,8 @@ export interface AppDeps {
   background?: (promise: Promise<unknown>) => void;
   /** Sends reminders to closed apps; set when the server has its push keys. */
   push?: PushSender;
+  /** Mission Control's own database and its built page; set when config.manager is. */
+  manager?: { db: ManagerDb; files: string; streamMs?: number };
 }
 
 const MAX_BODY = 2 * 1024 * 1024;
@@ -83,6 +88,8 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
   const offered = publicConfigOf(auth ? config : null);
   const publicConfig = { ...offered, push: deps.push ? offered.push : null };
 
+  const manager = auth && config?.manager && deps.manager ? createManager({ auth, ownerEmail: config.manager.ownerEmail, ...deps.manager }) : null;
+
   /** The clock's secret, compared in constant time (as hashes, so the lengths match too). */
   const clockMayRun = (request: Request): boolean => {
     const secret = config?.cronSecret;
@@ -112,6 +119,12 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
         return json(publicConfig);
       }
 
+      const managerPage = /^\/manager(\/.*)?$/.exec(pathname);
+      if (managerPage) {
+        if (!manager) return new Response("Not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
+        return await manager.page(request, managerPage[1] ?? "");
+      }
+
       if (!auth || !config || !db) {
         return error(503, "ACCOUNTS_OFF", "Accounts are not set up on this copy of Listzero");
       }
@@ -129,6 +142,10 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
         if (pathname === "/api/auth/admin/set-role") {
           return error(403, "ROLES_FROM_SETTINGS", "Admins are set by ADMIN_EMAILS in the server settings");
         }
+      }
+
+      if (manager && CHANGES_FACTORS.test(pathname) && !(await manager.mayChangeFactors(request))) {
+        return error(403, "SECOND_FACTOR_NEEDED", "Sign in with your passkey or a code first, then change this");
       }
 
       if (pathname === "/api/auth" || pathname.startsWith("/api/auth/")) {
@@ -153,6 +170,11 @@ export function createApp(deps: AppDeps): (request: Request) => Promise<Response
           console.error("[api] activity", caught);
         }
       };
+
+      if (pathname.startsWith("/api/manager/")) {
+        if (!manager) return hidden();
+        return await manager.api(request, pathname.slice("/api/manager/".length), fromSite());
+      }
 
       if (pathname === "/api/admin" || pathname.startsWith("/api/admin/")) {
         // Anyone but a signed-in admin gets the answer an address that doesn't exist gets.

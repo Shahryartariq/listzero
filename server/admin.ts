@@ -77,10 +77,12 @@ export async function checkRoles(db: Database, adminEmails: string[], verificati
 }
 
 /** How a session was started, from the Better Auth endpoint that started it. */
-export function signInMethodOf(path: string | undefined): "google" | "passkey" | "password" | "other" {
+export function signInMethodOf(path: string | undefined): "google" | "passkey" | "two-factor" | "password" | "other" {
   if (!path) return "other";
   if (path === "/callback/:id" || path === "/callback/google" || path === "/one-tap/callback") return "google";
   if (path.includes("/passkey/verify-authentication")) return "passkey";
+  // The password was right and so was the code. Mission Control asks for this or a passkey.
+  if (path.startsWith("/two-factor/verify-")) return "two-factor";
   if (path.startsWith("/sign-in/") || path.startsWith("/two-factor/")) return "password";
   return "other";
 }
