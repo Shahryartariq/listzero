@@ -1,7 +1,17 @@
 # Mission Control: the plan
 
-Status: **waiting for the owner's approval**. Nothing below is built yet. Written 31 December 2026 against `main` at
-`ec0c95e`.
+Status: **milestone 1 is built** and waits for the owner. Approved on 31 December 2026 with every recommended answer in
+section 17. [RUNNING.md](RUNNING.md) says how to set it up and use it. Milestones 2 to 4 are still a plan.
+
+What turned out different in milestone 1:
+
+| Planned | Built | Why |
+| --- | --- | --- |
+| Agents hand things in through typed tools | Each run ends in one answer with a fixed shape, checked by the runner | Fewer turns, so fewer tokens |
+| Skills from other repositories | Only this project's own skills. The others come with the agents that need them, in milestone 3 | Every skill is read, and paid for, on every run |
+| Merging after an approval | An approval is recorded, and the owner downloads the change | The runner has no GitHub access until milestone 2 |
+| The passkey again before an approval | Not yet: it comes with merging | Nothing an approval does can reach the site today |
+| Type and lint checks by the Prover | The runner does them itself, before the reviewer reads anything | Free, and a broken change never costs a review |
 
 Mission Control is a small software house made of AI agents that works on Listzero by itself, and a private page at
 `/manager` where the owner watches it and talks to one Coordinator. It finds a problem, fixes it on a branch, proves
@@ -317,7 +327,7 @@ A still of the Overview comes first in M1, for the owner to approve before the i
 
 Work stops after each one for the owner to look. One pull request per piece, not one giant one.
 
-**M1, thin slice.** Protect `main`. State store, runner, Coordinator, Builder, Prover, reviewer. `/manager` with sign-in,
+**M1, thin slice (built).** Protect `main`. State store, runner, Coordinator, Builder, Prover, reviewer. `/manager` with sign-in,
 Overview and Activity. Pause, stop, the daily cap and the approval lock are here from the start, because agents run from
 here on. *Shown:* one real Listzero problem found, fixed on a branch, proven, reviewed, and visible from start to finish.
 
@@ -341,7 +351,7 @@ guardrail shown blocking a forbidden action. `docs/agency/` explains running, pa
 | "Proven" but wrong | The test must fail before and pass after, a separate agent repeats it, CI runs again, and the owner has the evidence |
 | The dashboard's use of free limits hurts Listzero | A separate database, a cap on streaming, light requests |
 | The SDK changes quickly | Pinned version, upgraded on purpose |
-| The Bash sandbox may need a weaker mode inside a container | Tested first in M1. The container and the separate account remain the main walls. |
+| The Bash sandbox may need a weaker mode inside a container | Tested in M1: the full mode works in Docker once Docker's own system call filter is off for this container. |
 
 ## 16. What I can't promise
 

@@ -33,6 +33,33 @@ jobs:
       # Only what ships to the browser can fail the build; tooling advisories are handled by Dependabot.
       - run: npm audit --omit=dev
 
+  runner:
+    name: Mission Control runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            agency/package-lock.json
+      - run: npm ci
+      - run: npm ci --prefix agency
+      - run: npm run typecheck --prefix agency
+      # The agents' sandbox. Ubuntu blocks it for ordinary users unless told otherwise; the last line fails if it can't start.
+      - run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --unshare-all --proc /proc true
+      # The real Agent SDK and sandbox against a stand-in for Claude. No key, no cost.
+      - run: npx vitest run --config agency/vitest.config.ts
+      - run: npm audit --omit=dev --prefix agency
+
   browser:
     name: Browser tests
     runs-on: ubuntu-latest

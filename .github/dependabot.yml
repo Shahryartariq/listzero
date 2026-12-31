@@ -13,6 +13,11 @@ updates:
       # typescript-eslint does not support TypeScript 7 yet; the bump broke installs.
       - dependency-name: typescript
         update-types: ["version-update:semver-major"]
+  # The runner. The Agent SDK is pinned: it is upgraded on purpose, after the sandbox tests pass.
+  - package-ecosystem: npm
+    directory: /agency
+    schedule:
+      interval: monthly
   - package-ecosystem: github-actions
     directory: /
     schedule:

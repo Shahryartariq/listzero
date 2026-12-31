@@ -1,20 +1,26 @@
 /**
  * Makes or updates Mission Control's database and its two users. Run it once, and again after an update.
- *   npm run setup-db            (reads AGENCY_ADMIN_DATABASE_URL)
+ *   npm run setup-db            (asks for the address, or reads AGENCY_ADMIN_DATABASE_URL)
  * It writes the runner's address to agency/.env, and prints the dashboard's for you to put in Vercel.
  */
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { verifiedTls } from "../../server/env";
 import { HOME } from "./roster";
 
-const admin = process.env.AGENCY_ADMIN_DATABASE_URL?.trim();
-if (!admin) {
-  console.error("Set AGENCY_ADMIN_DATABASE_URL to the new, empty database made for Mission Control.");
+let admin = process.env.AGENCY_ADMIN_DATABASE_URL?.trim() ?? "";
+if (!admin && process.stdin.isTTY) {
+  const ask = createInterface({ input: process.stdin, output: process.stdout });
+  admin = (await ask.question("Paste the address of the new, empty database made for Mission Control: ")).trim();
+  ask.close();
+}
+if (!/^postgres(ql)?:\/\//.test(admin)) {
+  console.error("That isn't a database address. It starts with postgresql:// and Neon shows it under Connect.");
   process.exit(1);
 }
 const pool = new pg.Pool({ connectionString: verifiedTls(admin), max: 1 });

@@ -13,7 +13,8 @@ const PROTECTED = [
   /(^|\/)node_modules(\/|$)/,
   /^package(-lock)?\.json$/,
   /^tsconfig[^/]*\.json$/,
-  /^(vite|playwright|eslint|drizzle)\.config\.\w+$/,
+  /^(vite|vite\.manager|playwright|eslint|drizzle)\.config\.\w+$/,
+  /^\.dockerignore$/,
   /^src\/test-setup\.ts$/,
 ];
 
