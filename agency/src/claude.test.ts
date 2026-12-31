@@ -34,8 +34,9 @@ beforeAll(async () => {
       if (!req.url?.startsWith("/v1/messages") || req.url.includes("count_tokens")) return void res.writeHead(404).end("{}");
       const body = JSON.parse(raw) as { model: string; tools?: { name: string }[]; messages: { role: string; content: unknown }[] };
       bodies.push(body);
-      const last = body.messages.at(-1)?.content;
-      if (Array.isArray(last)) for (const b of last as { type: string; content?: unknown }[]) if (b.type === "tool_result") results.push(JSON.stringify(b.content));
+      // Every request repeats the whole conversation, and a reminder can follow the newest result.
+      const parts = body.messages.flatMap((m) => (Array.isArray(m.content) ? (m.content as { type: string; content?: unknown }[]) : []));
+      results = parts.filter((b) => b.type === "tool_result").map((b) => JSON.stringify(b.content));
       if (hang) return;
       const step = script.shift();
       const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
@@ -148,7 +149,7 @@ it.skipIf(!hasSandbox)("keeps a script the agent wrote away from the key, the ne
     true,
   );
   expect(await run.done).toMatchObject({ ok: true });
-  expect(existsSync(join(folder, "src/out.json")), results.join("\n")).toBe(true);
+  expect(existsSync(join(folder, "src/out.json")), `No output file. The commands said: ${results.join("\n")}`).toBe(true);
   expect(JSON.parse(readFileSync(join(folder, "src/out.json"), "utf8"))).toEqual({ key: "no", network: "no", outside: "EROFS" });
   for (const place of [outside, join(folder, "..")]) expect(existsSync(join(place, "x.txt"))).toBe(false);
 });
