@@ -1049,6 +1049,8 @@ dialog::backdrop {
   }
 
   nav {
+    /* So the count's hidden words scroll with it, and don't widen the page. */
+    position: relative;
     order: 3;
     width: 100%;
     overflow-x: auto;
