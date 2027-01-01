@@ -1,5 +1,5 @@
 /** Everything the runner reads from and writes to its database. */
-import { and, asc, desc, eq, gte, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as t from "./schema";
 
@@ -8,10 +8,11 @@ export type Task = typeof t.task.$inferSelect;
 export type Problem = typeof t.problem.$inferSelect;
 export type Command = typeof t.command.$inferSelect;
 export type Approval = typeof t.approval.$inferSelect;
+export type Release = typeof t.release.$inferSelect;
 export type Evidence = Omit<typeof t.evidence.$inferInsert, "id" | "at">;
 export type NewEvent = Omit<typeof t.event.$inferInsert, "id" | "at">;
 
-const FINISHED = ["done", "failed"] as const;
+export const FINISHED = ["done", "failed", "skipped"] as const;
 
 /** Takes out anything that looks like a key or a database address before it is kept. */
 export const clean = (text: string): string =>
@@ -90,11 +91,16 @@ export function createStore(db: Db, now: () => Date = () => new Date()) {
           .from(t.taskDependency)
           .innerJoin(t.task, eq(t.task.id, t.taskDependency.dependsOn))
           .where(eq(t.taskDependency.taskId, task.id));
-        if (needs.every((n) => n.state === "done")) await store.setTask(task.id, { state: "ready", note: "Ready to start." });
+        // A task written a moment ago may not have its dependency yet.
+        if (needs.length && needs.every((n) => n.state === "done" || n.state === "skipped")) await store.setTask(task.id, { state: "ready", note: "Ready to start." });
       }
     },
-    async lastHunts(): Promise<Task[]> {
-      return db.select().from(t.task).where(eq(t.task.kind, "hunt")).orderBy(desc(t.task.id)).limit(20);
+    async last(kind: t.TaskKind): Promise<Task | undefined> {
+      return (await db.select().from(t.task).where(eq(t.task.kind, kind)).orderBy(desc(t.task.id)).limit(1))[0];
+    },
+    /** Everything done for one problem, oldest first. */
+    async tasksFor(problemId: number): Promise<Task[]> {
+      return db.select().from(t.task).where(eq(t.task.problemId, problemId)).orderBy(asc(t.task.id));
     },
     async huntCount(): Promise<number> {
       return db.$count(t.task, eq(t.task.kind, "hunt"));
@@ -135,14 +141,22 @@ export function createStore(db: Db, now: () => Date = () => new Date()) {
         .where(gte(t.run.startedAt, since));
       return row!.sum;
     },
-    /** What one piece of work has cost: the task and every review and retest of it. */
-    async spentOnTask(id: number): Promise<number> {
+    /** What one piece of work has cost: every step for its problem, without the search that found it. */
+    async spentOnWork(task: Pick<Task, "id" | "problemId">): Promise<number> {
       const [row] = await db
         .select({ sum: sql<number>`coalesce(sum(${t.run.costUsd}), 0)::float8` })
         .from(t.run)
         .innerJoin(t.task, eq(t.task.id, t.run.taskId))
-        .where(sql`${t.task.id} = ${id} or ${t.task.parentId} = ${id}`);
+        .where(task.problemId ? and(eq(t.task.problemId, task.problemId), notInArray(t.task.kind, ["hunt", "watch"])) : eq(t.task.id, task.id));
       return row!.sum;
+    },
+    async spentByAgents(since: Date): Promise<Map<string, number>> {
+      const rows = await db
+        .select({ id: t.run.agentId, sum: sql<number>`sum(${t.run.costUsd})::float8` })
+        .from(t.run)
+        .where(gte(t.run.startedAt, since))
+        .groupBy(t.run.agentId);
+      return new Map(rows.map((r) => [r.id, r.sum]));
     },
 
     // Evidence and approvals
@@ -169,6 +183,51 @@ export function createStore(db: Db, now: () => Date = () => new Date()) {
     },
     async waitingForOwner(): Promise<number> {
       return db.$count(t.task, eq(t.task.state, "needs me"));
+    },
+
+    // Releases
+
+    async addRelease(taskId: number, commit: string) {
+      await db.insert(t.release).values({ taskId, commit, note: "Approved. It goes live next.", createdAt: now(), stepAt: now() });
+    },
+    /** The one that is on its way. Only one at a time, because each changes what the next is added to. */
+    async nextRelease(): Promise<Release | undefined> {
+      return (await db.select().from(t.release).where(isNull(t.release.endedAt)).orderBy(asc(t.release.id)).limit(1))[0];
+    },
+    async setRelease(before: Release, change: Partial<typeof t.release.$inferInsert>) {
+      const moved = change.step !== undefined && change.step !== before.step;
+      await db.update(t.release).set({ ...change, ...(moved ? { stepAt: now() } : {}) }).where(eq(t.release.id, before.id));
+    },
+
+    // Lessons
+
+    /** What the next agent of a department should know, newest first. null gives all of them. */
+    async lessons(departmentId: string | null, most = 6) {
+      return db
+        .select({ id: t.memory.id, text: t.memory.text, departmentId: t.memory.departmentId })
+        .from(t.memory)
+        .where(and(eq(t.memory.kept, true), departmentId === null ? undefined : or(eq(t.memory.departmentId, departmentId), isNull(t.memory.departmentId))))
+        .orderBy(desc(t.memory.id))
+        .limit(most);
+    },
+    async addLesson(text: string, departmentId: string | null, taskId: number) {
+      await db.insert(t.memory).values({ text: clean(text), departmentId, taskId, at: now() });
+    },
+    async dropLessons(ids: number[]) {
+      if (ids.length) await db.update(t.memory).set({ kept: false }).where(inArray(t.memory.id, ids));
+    },
+
+    /** The short story of one piece of work, for the Librarian. */
+    async story(problemId: number): Promise<{ kind: string; text: string }[]> {
+      const tasks = (await store.tasksFor(problemId)).map((x) => x.id);
+      if (!tasks.length) return [];
+      const rows = await db
+        .select({ text: t.event.text, kind: t.event.kind, detail: t.event.detail })
+        .from(t.event)
+        .where(and(or(inArray(t.event.taskId, tasks), eq(t.event.problemId, problemId)), inArray(t.event.kind, ["sent back", "rescue", "you", "needs you", "live", "failed"])))
+        .orderBy(asc(t.event.id))
+        .limit(40);
+      return rows.map(({ kind, text, detail }) => ({ kind, text: kind === "sent back" && detail ? shorten(detail, 500) : text }));
     },
 
     /** After a crash or a restart: nothing is running, so what was running goes back in the queue. */

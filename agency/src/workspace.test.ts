@@ -51,6 +51,14 @@ const fix = { "src/a.ts": "export const double = (n: number): number => n * 2;\n
 
 // Each of these starts the real tests, type check and lint, some of them twice.
 describe("proving a fix", { timeout: 30_000 }, () => {
+  it("takes an approved commit apart exactly as git has it, with a new file too", async () => {
+    const { commit } = await attempt("parcel", { ...fix, "src/b.test.ts": goodTest });
+    const parcel = await workspace.parcel(commit!);
+    expect(parcel).toMatchObject({ parent: base, message: "Doubling works for every number\n", author: { email: "builder@agency.invalid" } });
+    expect(parcel.files.map((f) => [f.path, f.mode, f.bytes?.toString()])).toEqual([["src/a.ts", "100644", fix["src/a.ts"]], ["src/b.test.ts", "100644", goodTest]]);
+    await expect(workspace.parcel("f".repeat(40))).rejects.toThrow("can't be read");
+  });
+
   it("accepts one whose test fails before and passes after, and keeps the evidence", async () => {
     const check = await attempt("good", { ...fix, "src/b.test.ts": goodTest, ".proof/x.txt": "note" });
     expect(check.why).toBe("");

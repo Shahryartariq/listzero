@@ -6,11 +6,14 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import { verifiedTls } from "../../server/env";
 import { LIMITS } from "../config/limits";
+import { REPO, SITE } from "../config/site";
 import { createStore } from "../db/store";
 import { claudeSessions } from "./claude";
+import { createHub } from "./hub";
 import { createLoop } from "./loop";
 import { readRoster } from "./roster";
 import { createShell, type Account } from "./shell";
+import { createSite } from "./site";
 import { createWorkspace } from "./workspace";
 
 const setting = (name: string): string => {
@@ -22,13 +25,15 @@ const setting = (name: string): string => {
 
 const databaseUrl = setting("AGENCY_DATABASE_URL");
 const apiKey = setting("ANTHROPIC_API_KEY");
+// Without it everything works except putting an approved change live.
+const githubToken = process.env.AGENCY_GITHUB_TOKEN?.trim() || undefined;
 const root = process.env.AGENCY_WORK_DIR?.trim() || join(homedir(), ".listzero-agency");
 const uid = Number(process.env.AGENCY_AGENT_UID) || undefined;
 const account: Account = { uid, gid: uid, home: process.env.AGENCY_AGENT_HOME?.trim() || homedir() };
 mkdirSync(root, { recursive: true });
 
 // The secrets are in this process now. Nothing started from here gets them by accident.
-for (const name of ["AGENCY_DATABASE_URL", "AGENCY_ADMIN_DATABASE_URL", "ANTHROPIC_API_KEY"]) delete process.env[name];
+for (const name of ["AGENCY_DATABASE_URL", "AGENCY_ADMIN_DATABASE_URL", "ANTHROPIC_API_KEY", "AGENCY_GITHUB_TOKEN"]) delete process.env[name];
 
 const pool = new pg.Pool({ connectionString: verifiedTls(databaseUrl), max: 4 });
 pool.on("error", (e) => console.error("The database connection dropped:", e.message));
@@ -48,7 +53,9 @@ if (before && before.status !== "stopped" && Date.now() - before.heartbeatAt.get
 
 const loop = createLoop({
   store,
-  workspace: createWorkspace({ root, source: process.env.AGENCY_SOURCE?.trim() || "https://github.com/Shahryartariq/listzero.git", run: createShell(account), locked: uid !== undefined }),
+  workspace: createWorkspace({ root, source: process.env.AGENCY_SOURCE?.trim() || `https://github.com/${REPO}.git`, run: createShell(account), locked: uid !== undefined }),
+  hub: createHub({ repo: REPO, token: githubToken, baseUrl: process.env.AGENCY_GITHUB_URL?.trim() || undefined }),
+  site: createSite(process.env.AGENCY_SITE?.trim() || SITE),
   start: claudeSessions({ account, apiKey, baseUrl: process.env.ANTHROPIC_BASE_URL?.trim() || undefined, sandbox: process.env.AGENCY_SANDBOX !== "off", weakerSandbox: process.env.AGENCY_SANDBOX === "weaker" }),
   agents: readRoster(),
   limits: LIMITS,

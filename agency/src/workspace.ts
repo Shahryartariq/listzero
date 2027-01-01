@@ -19,6 +19,16 @@ export interface Check {
   files?: string[];
 }
 
+/** One commit, taken apart so it can be sent to GitHub file by file and compared there. */
+export interface Parcel {
+  tree: string;
+  parent: string;
+  message: string;
+  author: { name: string; email: string; date: string };
+  /** bytes is null for a file that is gone. */
+  files: { path: string; mode: string; bytes: Buffer | null }[];
+}
+
 export interface Workspace {
   /** Brings the copy up to date with main. Returns the commit. */
   refresh(signal?: AbortSignal): Promise<string>;
@@ -31,6 +41,8 @@ export interface Workspace {
   /** Saves the work as one commit and proves it: the test fails without the change and passes with it. */
   proveFix(name: string, base: string, title: string, testFiles: string[], signal?: AbortSignal): Promise<Check>;
   diff(name: string, base: string): Promise<string>;
+  /** What exactly is in a commit. */
+  parcel(commit: string): Promise<Parcel>;
   /** Pictures and notes an agent left in .proof/. */
   proof(name: string): Promise<{ title: string; mime: string; bytes: Buffer }[]>;
 }
@@ -91,11 +103,19 @@ export function createWorkspace(options: { root: string; source: string; run: Sh
   const failedNames = (report: VitestReport | null) =>
     (report?.testResults ?? []).flatMap((f) => f.assertionResults.filter((a) => a.status === "failed").map((a) => a.fullName));
 
+  /** The shared copy is changed by one at a time: git refuses two at once. */
+  let turn: Promise<unknown> = Promise.resolve();
+  function inTurn<T>(job: () => Promise<T>): Promise<T> {
+    const mine = turn.then(job, job);
+    turn = mine.catch(() => {});
+    return mine;
+  }
+
   const workspace: Workspace = {
     folder: (name) => join(tasks, name),
     has: (name) => existsSync(join(tasks, name)),
 
-    async refresh(signal) {
+    refresh: (signal) => inTurn(async () => {
       if (!existsSync(join(repo, ".git"))) {
         await git(root, ["clone", "--no-tags", options.source, repo], signal);
         await run("mkdir", ["-p", tasks], { cwd: root });
@@ -117,13 +137,13 @@ export function createWorkspace(options: { root: string; source: string; run: Sh
         }
       }
       return git(repo, ["rev-parse", "origin/main"], signal);
-    },
+    }),
 
     async open(name, commit, { branch, build, signal } = {}) {
       await workspace.close(name);
       const folder = workspace.folder(name);
       const where = branch ? ["-B", branch, folder, commit] : ["--detach", folder, commit];
-      await git(repo, ["worktree", "add", "--force", ...where], signal);
+      await inTurn(() => git(repo, ["worktree", "add", "--force", ...where], signal));
       await linkPackages(folder);
       if (build) {
         const built = await run("npm", ["run", "build"], { cwd: folder, signal });
@@ -135,7 +155,7 @@ export function createWorkspace(options: { root: string; source: string; run: Sh
     async close(name) {
       if (!existsSync(workspace.folder(name))) return;
       await run("rm", ["-rf", workspace.folder(name)], { cwd: root });
-      await git(repo, ["worktree", "prune"]);
+      await inTurn(() => git(repo, ["worktree", "prune"]));
     },
 
     async proveFix(name, base, title, testFiles, signal) {
@@ -161,7 +181,8 @@ export function createWorkspace(options: { root: string; source: string; run: Sh
       if (files.every((f) => tests.includes(f))) return back("Only tests changed. The fix is missing.");
 
       const who = ["-c", "user.name=Listzero Builder", "-c", "user.email=builder@agency.invalid", "-c", "core.hooksPath=/dev/null"];
-      await git(folder, [...who, "commit", "--no-gpg-sign", "-m", title], signal);
+      const saved = await run("git", [...who, "commit", "--no-gpg-sign", "-m", title], { cwd: folder, signal, env: { TZ: "UTC" } });
+      if (saved.code !== 0) throw new Error(`git commit failed: ${tail(saved.out, 5)}`);
       const commit = await git(folder, ["rev-parse", "HEAD"], signal);
 
       // The new test on the old code. It has to fail, or it doesn't show the problem.
@@ -201,6 +222,34 @@ export function createWorkspace(options: { root: string; source: string; run: Sh
     },
 
     diff: (name, base) => git(workspace.folder(name), ["diff", base, "HEAD"]),
+
+    async parcel(commit) {
+      const bytes = async (type: "commit" | "blob", sha: string) => {
+        const { code, bytes, out } = await run("git", ["cat-file", type, sha], { cwd: repo });
+        if (code !== 0) throw new Error(`The change can't be read: ${tail(out, 3)}`);
+        // Git names everything by its contents. Working the name out again shows this is the real thing.
+        if (createHash("sha1").update(`${type} ${bytes.length}\0`).update(bytes).digest("hex") !== sha) throw new Error("The change isn't what was approved.");
+        return bytes;
+      };
+      const text = (await bytes("commit", commit)).toString("utf8");
+      const [head = "", ...message] = text.split("\n\n");
+      const field = (name: string) => [...head.matchAll(new RegExp(`^${name} (.+)$`, "gm"))].map((m) => m[1]!);
+      const [tree] = field("tree");
+      const [parent, second] = field("parent");
+      const [, name, email, seconds] = /^(.*) <(.*)> (\d+) /.exec(field("author")[0] ?? "") ?? [];
+      if (!tree || !parent || second || !name || !email) throw new Error("The change isn't one ordinary commit.");
+      const { bytes: raw } = await run("git", ["diff-tree", "-r", "-z", "--no-renames", parent, commit], { cwd: repo });
+      const parts = raw.toString("utf8").split("\0").filter(Boolean);
+      const files: Parcel["files"] = [];
+      for (let i = 0; i + 1 < parts.length; i += 2) {
+        const [, mode = "", , sha = "", kind] = parts[i]!.split(" ");
+        const path = parts[i + 1]!;
+        if (kind === "D") files.push({ path, mode: "100644", bytes: null });
+        else if (/^100(644|755)$/.test(mode)) files.push({ path, mode, bytes: await bytes("blob", sha) });
+        else throw new Error(`${path} is a link, and links aren't sent.`);
+      }
+      return { tree, parent, message: message.join("\n\n"), author: { name, email, date: new Date(Number(seconds) * 1000).toISOString().replace(".000Z", "Z") }, files };
+    },
 
     async proof(name) {
       const folder = workspace.folder(name);

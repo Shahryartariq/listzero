@@ -18,11 +18,15 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export type TaskState = "waiting" | "ready" | "working" | "in review" | "needs me" | "blocked" | "done" | "failed";
-export type TaskKind = "hunt" | "triage" | "build" | "review" | "prove";
+/** "blocked": someone above is looking at why it got stuck. "skipped": a step this piece of work doesn't need. */
+export type TaskState = "waiting" | "ready" | "working" | "in review" | "needs me" | "blocked" | "done" | "failed" | "skipped";
+/** One piece of work goes hunt or watch, define, design, plan, build, review, prove, ship, learn. "rescue" is help for a stuck one. */
+export type TaskKind = "hunt" | "watch" | "define" | "design" | "plan" | "build" | "review" | "prove" | "ship" | "rescue" | "learn";
 export type Severity = "low" | "medium" | "high";
 export type RunnerStatus = "running" | "paused" | "stopped";
-export type CommandKind = "pause" | "resume" | "stop" | "approve" | "reject" | "dismiss";
+export type CommandKind = "pause" | "resume" | "stop" | "approve" | "reject" | "change" | "dismiss";
+/** How far an approved change is on its way to the live site. */
+export type ReleaseStep = "queued" | "checks" | "deploy" | "late" | "live" | "failed";
 
 const bytes = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
@@ -55,7 +59,7 @@ export const problem = pgTable("problem", {
   place: text("place").notNull(),
   /** A weakness someone could use: its fix is never pushed before the owner approves it. */
   secret: boolean("secret").notNull().default(false),
-  status: text("status").$type<"open" | "fixing" | "proven" | "closed">().notNull().default("open"),
+  status: text("status").$type<"open" | "fixing" | "proven" | "fixed" | "closed">().notNull().default("open"),
   createdAt: at("created_at").notNull().defaultNow(),
 });
 
@@ -70,7 +74,7 @@ export const task = pgTable(
     departmentId: text("department_id").references(() => department.id),
     agentId: text("agent_id").notNull().references(() => agent.id),
     problemId: integer("problem_id").references(() => problem.id),
-    /** The build task a review or a retest belongs to. */
+    /** The build task a review, a retest or a release note belongs to, or the stuck task a rescue is for. */
     parentId: integer("parent_id"),
     attempt: integer("attempt").notNull().default(1),
     branch: text("branch"),
@@ -140,7 +144,7 @@ export const evidence = pgTable(
   {
     id: serial("id").primaryKey(),
     taskId: integer("task_id").notNull().references(() => task.id),
-    kind: text("kind").$type<"test" | "check" | "diff" | "screenshot" | "review">().notNull(),
+    kind: text("kind").$type<"test" | "check" | "diff" | "screenshot" | "review" | "live">().notNull(),
     title: text("title").notNull(),
     passed: boolean("passed"),
     commit: text("commit"),
@@ -163,6 +167,36 @@ export const approval = pgTable("approval", {
   status: text("status").$type<"pending" | "approved" | "rejected" | "outdated">().notNull().default("pending"),
   createdAt: at("created_at").notNull().defaultNow(),
   decidedAt: at("decided_at"),
+});
+
+/** One approved change on its way to the live site. The runner does this itself, with no agent. */
+export const release = pgTable("release", {
+  id: serial("id").primaryKey(),
+  taskId: integer("task_id").notNull().references(() => task.id),
+  /** The approved commit. Nothing else is ever sent. */
+  commit: text("commit").notNull(),
+  step: text("step").$type<ReleaseStep>().notNull().default("queued"),
+  /** What is happening now, in one plain sentence. */
+  note: text("note").notNull().default(""),
+  pullRequest: integer("pull_request"),
+  mergeCommit: text("merge_commit"),
+  createdAt: at("created_at").notNull().defaultNow(),
+  /** When this step began, so a step that takes too long is noticed. */
+  stepAt: at("step_at").notNull().defaultNow(),
+  endedAt: at("ended_at"),
+});
+
+/** What the Librarian keeps for later work: lessons, and what the owner decided. */
+export const memory = pgTable("memory", {
+  id: serial("id").primaryKey(),
+  /** The department it helps. null is for everyone. */
+  departmentId: text("department_id").references(() => department.id),
+  text: text("text").notNull(),
+  /** The work it was learned from. */
+  taskId: integer("task_id").references(() => task.id),
+  /** False once a better or newer one replaced it. Nothing is deleted. */
+  kept: boolean("kept").notNull().default(true),
+  at: at("at").notNull().defaultNow(),
 });
 
 /** What the owner asked for. Only the dashboard adds rows; the runner only marks them handled. */
@@ -191,6 +225,11 @@ export const runner = pgTable("runner", {
   monthlyLimitUsd: doublePrecision("monthly_limit_usd").notNull(),
   /** Where the owner's day starts and ends. */
   timeZone: text("time_zone").notNull().default("UTC"),
+  /** What one agent may spend in a day. */
+  agentLimitUsd: doublePrecision("agent_limit_usd"),
+  taskLimitUsd: doublePrecision("task_limit_usd"),
+  /** True when the runner can put an approved change live. Without a GitHub token it can't. */
+  canRelease: boolean("can_release").notNull().default(false),
 });
 
 /** How long the dashboard kept a live stream open, so it can't use up the host's free allowance. */

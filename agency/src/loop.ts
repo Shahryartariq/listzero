@@ -1,31 +1,31 @@
 /**
- * The loop: find a problem, write a task, fix it, prove it, ask the owner. Plain code decides what happens next, and
- * an agent is started only when there is something to think about. It never stops unless the owner or a budget says so.
+ * The loop: find a problem, decide, fix it, prove it, ask the owner, put it live, learn. Plain code decides what happens
+ * next (steps.ts), and an agent is started only when there is something to think about. It never stops unless the owner or
+ * a budget says so.
  */
 import { randomUUID } from "node:crypto";
-import { careFor } from "../config/care";
 import { DEPARTMENTS } from "../config/departments";
 import type { Limits } from "../config/limits";
 import { costOf } from "../config/models";
 import { periodStarts } from "../config/time";
-import { shorten, type Command, type Store, type Task } from "../db/store";
+import { type Command, type Store, type Task } from "../db/store";
 import type { TaskKind } from "../db/schema";
-import { ANSWERS, type Answer, type Kind } from "./answers";
-import { AREAS, prompts } from "./prompts";
-import type { Rules } from "./guard";
-import { TRY_SCRIPT, type Agent } from "./roster";
+import { ANSWERS } from "./answers";
+import type { Hub } from "./hub";
+import { AREAS } from "./prompts";
+import { createReleases } from "./release";
+import type { Agent } from "./roster";
 import type { Outcome, StartSession } from "./session";
+import type { Site } from "./site";
+import { createSteps, lower } from "./steps";
+import { createWatch } from "./watch";
 import type { Workspace } from "./workspace";
 
-/** Whose work each kind is. */
-const WORKER: Record<TaskKind, string> = { hunt: "prover", triage: "coordinator", build: "builder", review: "reviewer", prove: "prover" };
 /** Nearest to finished goes first. */
-const ORDER: TaskKind[] = ["prove", "review", "build", "triage", "hunt"];
+const ORDER: TaskKind[] = ["ship", "prove", "review", "rescue", "build", "plan", "design", "define", "learn", "watch", "hunt"];
 /** Less money than this isn't worth starting an agent for. */
 const SMALLEST_RUN = 0.1;
-const TURNS: Partial<Record<TaskKind, number>> = { triage: 4, review: 25 };
-
-export const problemName = (id: number) => `P${String(id).padStart(3, "0")}`;
+const TURNS: Partial<Record<TaskKind, number>> = { define: 20, design: 20, plan: 30, review: 25, rescue: 20, watch: 4, ship: 4, learn: 4 };
 
 class Stopped extends Error {
   constructor(readonly by: "owner" | "silence" | "budget") {
@@ -46,202 +46,45 @@ interface Running {
 export function createLoop(options: {
   store: Store;
   workspace: Workspace;
+  hub: Hub;
+  site: Site;
   start: StartSession;
   agents: Agent[];
   limits: Limits;
   timeZone?: string;
   now?: () => Date;
 }) {
-  const { store, workspace, start, limits } = options;
+  const { store, workspace, hub, site, start, limits } = options;
   const now = options.now ?? (() => new Date());
-  const agents = new Map(options.agents.map((a) => [a.id, a]));
   const running = new Map<number, Running>();
   const timeZone = options.timeZone ?? "UTC";
   let pausedByOwner = false;
   let stopped = false;
   let said = "";
 
-  const agentFor = (kind: TaskKind): Agent => {
-    const agent = agents.get(WORKER[kind]);
-    if (!agent) throw new Error(`There is no ${WORKER[kind]} in .claude/agents`);
-    return agent;
-  };
-  const folderOf = (task: Task) => `t${task.id}`;
-
-  async function handOff(task: Task, to: string | null, text: string, from = agentFor(task.kind).departmentId) {
-    await store.event({ kind: "handoff", text, taskId: task.id, problemId: task.problemId, agentId: task.agentId, fromDepartment: from, toDepartment: to });
-  }
-
-  async function newTask(kind: TaskKind, row: { title: string; brief?: Record<string, unknown>; problemId?: number; parentId?: number; commit?: string; waiting?: boolean }): Promise<Task> {
-    const agent = agentFor(kind);
-    return store.addTask({
-      kind,
-      title: row.title,
-      brief: row.brief ?? {},
-      state: row.waiting ? "waiting" : "ready",
-      departmentId: agent.departmentId,
-      agentId: agent.id,
-      problemId: row.problemId,
-      parentId: row.parentId,
-      commit: row.commit,
-      note: row.waiting ? "Waiting for the review." : "Ready to start.",
-    });
-  }
-
-  /** Puts a question in front of the owner, with the reason nothing more happens without them. */
-  async function askOwner(task: Task, text: string) {
-    await store.setTask(task.id, { state: "needs me", note: text });
-    await store.event({ kind: "needs you", text, taskId: task.id, problemId: task.problemId, agentId: task.agentId });
-  }
-
-  /** A failed try goes back with its reasons, and after the last try to the owner. */
-  async function sendBack(task: Task, why: string) {
-    await store.outdateApprovals(task.id);
-    if (task.attempt >= limits.attempts) {
-      await askOwner(await store.task(task.id), `"${task.title}" didn't work out after ${task.attempt} tries. ${shorten(why.split("\n")[0]!, 200)}`);
-      await store.setTask(task.id, { feedback: why });
-      return;
-    }
-    await store.setTask(task.id, { state: "ready", attempt: task.attempt + 1, feedback: shorten(why, 6_000), note: "Sent back. It is tried again." });
-    await store.event({ kind: "sent back", text: `Sent back: ${why.split("\n")[0]!}`, detail: why, taskId: task.id, problemId: task.problemId, agentId: task.agentId });
-  }
-
-  // What each kind of work does with its answer
-
-  const finish: { [K in Kind]: (task: Task, answer: Answer<K>, signal: AbortSignal) => Promise<void> } = {
-    async hunt(task, { problem, tried }) {
-      await saveProof(task);
-      await store.setTask(task.id, { state: "done", brief: { ...task.brief, tried, found: !!problem }, note: problem ? `Found: ${problem.title}` : "Nothing wrong here." });
-      if (!problem) {
-        await store.event({ kind: "done", text: `Looked at ${lower(String(task.brief.area))} and found nothing wrong.`, detail: tried.join("\n"), taskId: task.id, agentId: task.agentId });
-        return;
-      }
-      const saved = await store.addProblem(problem);
-      await store.setTask(task.id, { problemId: saved.id });
-      await store.event({ kind: "found", text: `Found ${problemName(saved.id)}: ${problem.title}`, taskId: task.id, problemId: saved.id, agentId: task.agentId });
-      const triage = await newTask("triage", { title: `Decide about ${problemName(saved.id)}`, brief: { tried }, problemId: saved.id });
-      await handOff(task, triage.departmentId, `The Prover handed ${problemName(saved.id)} to the Coordinator.`);
+  const steps = createSteps({ store, workspace, agents: options.agents, limits, canRelease: hub.canRelease });
+  const { agent: agentCalled, askOwner, folderOf, newTask } = steps;
+  const mayGo = () => !pausedByOwner && !stopped;
+  const releases = createReleases({
+    store,
+    hub,
+    site,
+    workspace,
+    limits,
+    now,
+    mayGo,
+    again: steps.again,
+    async finished(task) {
+      await workspace.close(folderOf(task)).catch(() => {});
+      await steps.learnFrom(task);
     },
-
-    async triage(task, answer) {
-      await store.setTask(task.id, { state: "done", note: answer.why });
-      const id = task.problemId!;
-      const before = await store.problem(id);
-      if (!answer.fix) {
-        await store.setProblem(id, { status: "closed", severity: answer.severity });
-        await store.event({ kind: "done", text: `Closed ${problemName(id)}: ${answer.why}`, taskId: task.id, problemId: id, agentId: task.agentId });
-        return;
-      }
-      if (!answer.criteria.length) throw new Error("The task has no criteria.");
-      // Either of them calling it private is enough.
-      await store.setProblem(id, { status: "fixing", severity: answer.severity, secret: before.secret || answer.secret });
-      const build = await newTask("build", { title: answer.title, brief: { criteria: answer.criteria, userFacing: answer.userFacing }, problemId: id });
-      await handOff(build, build.departmentId, `The Coordinator gave the Builder a task: ${answer.title}`, null);
-    },
-
-    async build(task, answer, signal) {
-      await store.setTask(task.id, { note: "The runner is checking the work." });
-      const check = await workspace.proveFix(folderOf(task), task.baseCommit!, task.title, answer.testFiles, signal);
-      for (const e of check.evidence) await store.addEvidence({ ...e, taskId: task.id });
-      if (!check.passed || !check.commit) return sendBack(task, check.why);
-      await store.outdateApprovals(task.id);
-      await store.setTask(task.id, {
-        state: "in review",
-        commit: check.commit,
-        feedback: null,
-        note: answer.summary,
-        brief: { ...task.brief, summary: answer.summary, reasons: careFor(check.files ?? []) },
-      });
-      await store.event({ kind: "proven", text: "The new test fails without the change and passes with it. Types, lint and all unit tests pass.", taskId: task.id, problemId: task.problemId, agentId: task.agentId });
-      const row = { problemId: task.problemId!, parentId: task.id, commit: check.commit };
-      const review = await newTask("review", { ...row, title: `Review: ${task.title}` });
-      const prove = await newTask("prove", { ...row, title: `Test: ${task.title}`, waiting: true });
-      await store.dependsOn(prove.id, review.id);
-      await handOff(task, prove.departmentId, "The Builder handed the change to the reviewer, then the Prover.");
-    },
-
-    async review(task, answer) {
-      const build = await store.task(task.parentId!);
-      const findings = answer.findings.map((f) => `${f.file}${f.line ? `:${f.line}` : ""} ${f.text}`).join("\n");
-      await store.addEvidence({ taskId: build.id, kind: "review", title: "Review by someone who didn't write it", passed: answer.approved, commit: task.commit, body: [answer.summary, findings].filter(Boolean).join("\n\n") });
-      // Before this review counts as done, or the test that waits for it could start.
-      if (!answer.approved) await skipTest(build.id);
-      await store.setTask(task.id, { state: "done", note: answer.summary });
-      if (answer.approved) {
-        await store.event({ kind: "done", text: `The reviewer agreed: ${answer.summary}`, taskId: build.id, problemId: task.problemId, agentId: task.agentId });
-        return;
-      }
-      await sendBack(build, `The reviewer sent it back: ${answer.summary}\n${findings}`);
-    },
-
-    async prove(task, answer) {
-      const build = await store.task(task.parentId!);
-      const pictures = await saveProof(task, build.id);
-      const checks = answer.checks.map((c) => `${c.passed ? "Passed" : "Failed"}: ${c.what}`).join("\n");
-      const seen = pictures > 0 || !build.brief.userFacing;
-      if (answer.proven && !seen) throw new Error("It says the fix works, but there is no picture of it.");
-      const passed = answer.proven && answer.checks.every((c) => c.passed);
-      await store.addEvidence({ taskId: build.id, kind: "check", title: "Tried in a real browser", passed, commit: task.commit, body: `${answer.summary}\n\n${checks}` });
-      await store.setTask(task.id, { state: "done", note: answer.summary });
-      if (!passed) return sendBack(build, `The Prover couldn't confirm it: ${answer.summary}\n${checks}`);
-      await store.setProblem(build.problemId!, { status: "proven" });
-      await store.event({ kind: "proven", text: `The Prover tried it in a browser: ${answer.summary}`, taskId: build.id, problemId: task.problemId, agentId: task.agentId });
-      const reasons = (build.brief.reasons as string[] | undefined) ?? [];
-      await store.addApproval(build.id, build.commit!, `Approve "${build.title}"?`, reasons);
-      await askOwner(build, `"${build.title}" is fixed and proven. It waits for your yes.`);
-      await handOff(task, null, "The Prover handed the finished fix to you.");
-    },
-  };
-
-  const lower = (area: string) => area.charAt(0).toLowerCase() + area.slice(1);
-
-  /** The review said no, so there is nothing to test yet. */
-  async function skipTest(buildId: number) {
-    for (const child of await store.children(buildId))
-      if (child.kind === "prove" && child.state === "waiting") await store.setTask(child.id, { state: "done", note: "Not needed: the review sent it back." });
-  }
-
-  async function saveProof(task: Task, forTask = task.id): Promise<number> {
-    let pictures = 0;
-    for (const file of await workspace.proof(folderOf(task))) {
-      const picture = file.mime === "image/png";
-      if (picture) pictures++;
-      await store.addEvidence({ taskId: forTask, kind: picture ? "screenshot" : "check", title: file.title, commit: task.commit, mime: file.mime, ...(picture ? { image: file.bytes } : { body: file.bytes.toString("utf8") }) });
-    }
-    return pictures;
-  }
-
-  /** Makes the folder an agent works in and the words it is given. */
-  async function prepare(task: Task, signal: AbortSignal): Promise<{ prompt: string; rules: Omit<Rules, "tools"> }> {
-    const name = folderOf(task);
-    if (task.kind === "hunt") {
-      const folder = await workspace.open(name, await workspace.refresh(signal), { build: true, signal });
-      return { prompt: prompts.hunt(String(task.brief.area), await store.problemTitles()), rules: { folder, writes: "proof", reads: [TRY_SCRIPT] } };
-    }
-    const problem = await store.problem(task.problemId!);
-    if (task.kind === "triage") return { prompt: prompts.triage(problem, (task.brief.tried as string[] | undefined) ?? []), rules: { folder: workspace.folder(name), writes: "nothing" } };
-    if (task.kind === "build") {
-      // A second attempt goes on from the first one's files.
-      if (!task.baseCommit || !workspace.has(name)) {
-        const base = await workspace.refresh(signal);
-        const branch = `agency/${problemName(problem.id).toLowerCase()}-t${task.id}`;
-        await workspace.open(name, base, { branch, signal });
-        await store.setTask(task.id, { baseCommit: base, branch });
-      }
-      return { prompt: prompts.build(task, problem), rules: { folder: workspace.folder(name), writes: "code" } };
-    }
-    const build = await store.task(task.parentId!);
-    if (build.agentId === task.agentId) throw new Error("Whoever wrote a change can't check it.");
-    const folder = await workspace.open(name, task.commit!, { build: task.kind === "prove", signal });
-    return task.kind === "review"
-      ? { prompt: prompts.review(build, problem, await workspace.diff(name, build.baseCommit!)), rules: { folder, writes: "nothing" } }
-      : { prompt: prompts.prove(build, problem), rules: { folder, writes: "proof", reads: [TRY_SCRIPT] } };
-  }
+  });
+  const watch = createWatch({ store, hub, site, limits, now, steps });
 
   async function work(run: Running) {
     const { task, abort } = run;
     const { signal } = abort;
-    const agent = agentFor(task.kind);
+    const agent = agentCalled(task.agentId);
     const runId = randomUUID();
     const used = { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 0 };
     let result: "done" | "failed" | "stopped" = "failed";
@@ -262,9 +105,9 @@ export function createLoop(options: {
     });
 
     try {
-      const { prompt, rules } = await prepare(task, signal);
-      signal.throwIfAborted();
+      const { prompt, rules } = await steps.prepare(task, signal);
       const fresh = await store.task(task.id);
+      signal.throwIfAborted();
       const outcome: Outcome = await start({
         kind: task.kind,
         agent,
@@ -304,7 +147,7 @@ export function createLoop(options: {
       if (!outcome.ok) throw new Error(outcome.why);
       const answer = ANSWERS[task.kind].safeParse(outcome.answer);
       if (!answer.success) throw new Error("It didn't hand in a complete answer.");
-      await (finish[task.kind] as (t: Task, a: unknown, s: AbortSignal) => Promise<void>)(fresh, answer.data, signal);
+      await steps.finish(fresh, answer.data, signal);
       result = "done";
     } catch (error) {
       await saving;
@@ -323,18 +166,13 @@ export function createLoop(options: {
       return;
     }
     const why = reason instanceof Stopped ? `No news for ${limits.silentMinutes} minutes, so it was stopped.` : reason instanceof Error ? reason.message : String(reason);
-    if (task.kind === "build") return sendBack(await store.task(task.id), why);
-    if (task.attempt < limits.attempts) {
+    if (task.kind === "build") return steps.sendBack(await store.task(task.id), why);
+    if (task.attempt < limits.attempts + ((task.brief.helped as string[] | undefined)?.length ?? 0)) {
       await store.setTask(task.id, { state: "ready", attempt: task.attempt + 1, note: "It didn't finish. It is tried again." });
       await store.event({ kind: "sent back", text: `${task.title} didn't finish: ${why.split("\n")[0]!}`, detail: why, taskId: task.id, problemId: task.problemId, agentId: task.agentId });
       return;
     }
-    if (task.kind === "hunt") {
-      await store.setTask(task.id, { state: "failed", note: shorten(why.split("\n")[0]!, 300) });
-      await store.event({ kind: "failed", text: `A search failed ${task.attempt} times: ${why.split("\n")[0]!}`, detail: why, taskId: task.id, agentId: task.agentId });
-      return;
-    }
-    await askOwner(task, `"${task.title}" didn't finish after ${task.attempt} tries. ${shorten(why.split("\n")[0]!, 200)}`);
+    await steps.stuck(await store.task(task.id), why);
   }
 
   // The owner
@@ -358,12 +196,11 @@ export function createLoop(options: {
       case "dismiss": {
         const task = command.taskId ? await store.task(command.taskId) : undefined;
         if (task?.state !== "needs me") return;
-        await store.outdateApprovals(task.id);
-        await store.setTask(task.id, { state: "failed", note: "You closed it." });
-        if (task.problemId) await store.setProblem(task.problemId, { status: "closed" });
-        await workspace.close(folderOf(task)).catch(() => {});
-        return you(`You closed "${task.title}".`, task.id);
+        await steps.drop(task, "You closed it.");
+        await you(`You closed "${task.title}".`, task.id);
+        return steps.learnFrom(task);
       }
+      case "change":
       case "approve":
       case "reject": {
         const approval = command.approvalId ? await store.approval(command.approvalId) : undefined;
@@ -372,15 +209,26 @@ export function createLoop(options: {
         if (!approval || !task || approval.status !== "pending" || command.commit !== approval.commit || task.commit !== approval.commit)
           return you("That answer was for an older version, so nothing was done.", task?.id);
         if (command.kind === "approve") {
+          // The dashboard sends these only when the owner ticked every one of them.
+          if (approval.reasons.length && !command.reason) return you("That yes left out what needs a closer look, so nothing was done.", task.id);
           await store.decide(approval.id, "approved");
+          await you(`You approved "${task.title}".${command.reason ? ` You also agreed to: ${command.reason}.` : ""}`, task.id);
+          if (hub.canRelease) {
+            await store.addRelease(task.id, approval.commit);
+            return store.setTask(task.id, { state: "in review", note: "Approved. It goes live next." });
+          }
           await store.setTask(task.id, { state: "done", note: "You approved it." });
-          return you(`You approved "${task.title}".`, task.id);
+          return steps.learnFrom(task);
         }
         await store.decide(approval.id, "rejected");
-        await store.setTask(task.id, { state: "failed", note: command.reason ? `You said no: ${command.reason}` : "You said no." });
-        await store.setProblem(task.problemId!, { status: "closed" });
-        await workspace.close(folderOf(task)).catch(() => {});
-        return you(`You said no to "${task.title}".${command.reason ? ` ${command.reason}` : ""}`, task.id);
+        const why = command.reason ? ` ${command.reason}` : "";
+        if (command.kind === "change") {
+          await you(`You want "${task.title}" done differently.${why}`, task.id);
+          return steps.again(task, `The owner wants it different:${why}`, false, command.reason ?? undefined);
+        }
+        await steps.drop(task, why ? `You said no:${why}` : "You said no.");
+        await you(`You said no to "${task.title}".${why}`, task.id);
+        return steps.learnFrom(task);
       }
     }
   }
@@ -404,6 +252,7 @@ export function createLoop(options: {
       used: left <= 0.02,
       nearly: today >= limits.dailyUsd * 0.8 || thisMonth >= limits.monthlyUsd * 0.8,
       which,
+      agents: await store.spentByAgents(day),
     };
   }
 
@@ -422,18 +271,23 @@ export function createLoop(options: {
       const area = AREAS[(await store.huntCount()) % AREAS.length]!;
       ready.push(await newTask("hunt", { title: `Look for problems in ${lower(area)}`, brief: { area } }));
     }
+    const resting = new Set<string>();
     for (const task of ready) {
       if (running.size >= limits.agents) break;
       if (running.has(task.id)) continue;
       if (money.nearly) return `${money.which} is nearly used, so nothing new is started.`;
-      const taskLeft = limits.taskUsd - (await store.spentOnTask(task.parentId ?? task.id));
-      if (taskLeft < SMALLEST_RUN) {
-        const whole = task.parentId ? await store.task(task.parentId) : task;
-        if (task.parentId) await store.setTask(task.id, { state: "failed", note: "The task's budget is used." });
-        await askOwner(whole, `"${whole.title}" has used its $${limits.taskUsd}. It isn't finished.`);
+      const agent = agentCalled(task.agentId);
+      const agentLeft = limits.agentUsd - (money.agents.get(agent.id) ?? 0) - promisedTo(agent.id);
+      if (agentLeft < SMALLEST_RUN) {
+        resting.add(agent.name);
         continue;
       }
-      const maxUsd = Math.min(limits.runUsd, taskLeft, money.free);
+      const taskLeft = limits.taskUsd - (await store.spentOnWork(task));
+      if (taskLeft < SMALLEST_RUN) {
+        await overspent(task);
+        continue;
+      }
+      const maxUsd = Math.min(limits.runUsd, taskLeft, agentLeft, money.free);
       if (maxUsd < SMALLEST_RUN) break;
       money.free -= maxUsd;
       const run: Running = { task, abort: new AbortController(), seen: now().getTime(), maxUsd, spentUsd: 0, finished: Promise.resolve() };
@@ -442,19 +296,30 @@ export function createLoop(options: {
         .catch((e: unknown) => console.error("A task broke:", e))
         .finally(() => running.delete(task.id));
     }
-    return "";
+    return resting.size && !running.size ? `The ${[...resting].join(" and the ")} used today's $${limits.agentUsd} for one agent. The rest waits until tomorrow.` : "";
+  }
+
+  /** What running agents of this name may still spend, so two at once can't both use the last of it. */
+  const promisedTo = (agentId: string) => [...running.values()].filter((r) => r.task.agentId === agentId).reduce((sum, r) => sum + Math.max(0, r.maxUsd - r.spentUsd), 0);
+
+  async function overspent(task: Task) {
+    // Writing a release note or a lesson is not worth a question: the work itself is finished.
+    if (task.kind === "ship" || task.kind === "learn") return steps.stuck(task, "The money for this piece of work is used.");
+    const whole = task.parentId ? await store.task(task.parentId) : task;
+    if (task.parentId) await store.setTask(task.id, { state: "failed", note: "The task's budget is used." });
+    await askOwner(whole, `"${whole.title}" has used its $${limits.taskUsd}. It isn't finished.`);
   }
 
   /** After a search that found nothing, the next waits. So does one after three failed ones. */
   async function quietUntil(): Promise<Date | null> {
-    const [last] = await store.lastHunts();
+    const last = await store.last("hunt");
     if (!last || last.brief.found === true) return null;
     const until = new Date(last.updatedAt.getTime() + limits.quietHours * 3_600_000);
     return until > now() ? until : null;
   }
 
   async function say(status: "running" | "paused" | "stopped", reason: string) {
-    await store.setRunner({ status, reason, pausedByOwner, dailyLimitUsd: limits.dailyUsd, monthlyLimitUsd: limits.monthlyUsd, timeZone });
+    await store.setRunner({ status, reason, pausedByOwner, dailyLimitUsd: limits.dailyUsd, monthlyLimitUsd: limits.monthlyUsd, agentLimitUsd: limits.agentUsd, taskLimitUsd: limits.taskUsd, canRelease: hub.canRelease, timeZone });
     const line = `${status}: ${reason}`;
     if (line !== said && status === "paused" && !pausedByOwner) await store.event({ kind: "needs you", text: reason });
     said = line;
@@ -466,7 +331,7 @@ export function createLoop(options: {
     /** Before the first tick. */
     async open() {
       await store.roster(
-        DEPARTMENTS.map((d, position) => ({ ...d, position })),
+        DEPARTMENTS.map(({ id, name, purpose }, position) => ({ id, name, purpose, position })),
         options.agents.map(({ id, name, role, departmentId, model, skills }) => ({ id, name, role, departmentId, model, skills })),
       );
       const before = await store.runner();
@@ -488,6 +353,9 @@ export function createLoop(options: {
         await say("paused", "You paused it.");
         return true;
       }
+      // These use no agent, so they cost nothing and go on when the budget is used.
+      releases.nudge();
+      watch.nudge();
       const money = await budget();
       if (money.used) {
         await halt("budget");
@@ -499,7 +367,7 @@ export function createLoop(options: {
     },
 
     /** Waits for what is running, for tests and for a tidy end. */
-    settle: () => Promise.all([...running.values()].map((r) => r.finished)),
+    settle: () => Promise.all([...[...running.values()].map((r) => r.finished), releases.settle(), watch.settle()]),
     halt,
   };
 }

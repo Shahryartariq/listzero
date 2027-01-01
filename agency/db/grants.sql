@@ -9,6 +9,6 @@ GRANT INSERT (kind, task_id, approval_id, "commit", reason) ON command TO agency
 GRANT INSERT, UPDATE ON stream_use TO agency_web;
 
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO agency_runner;
-GRANT INSERT, UPDATE ON department, agent, problem, task, task_dependency, run, approval, runner TO agency_runner;
+GRANT INSERT, UPDATE ON department, agent, problem, task, task_dependency, run, approval, runner, release, memory TO agency_runner;
 GRANT INSERT ON event, evidence TO agency_runner;
 GRANT UPDATE (handled_at) ON command TO agency_runner;

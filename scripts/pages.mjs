@@ -4,6 +4,7 @@
 //   dist/about/index.html  the same app, with "How it works" in the head and its text in the page
 //   dist/404.html          app.html with its own title, served by the host with a real 404 status
 //   dist/sitemap.xml       with the date each page last changed
+//   dist/version.json      which commit the site was built from, so a deployment that didn't happen can be noticed
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import react from "@vitejs/plugin-react";
@@ -102,4 +103,7 @@ ${Object.entries(CHANGED)
 `,
 );
 
-console.log(`pages: index.html, about/index.html (accounts ${accounts.accounts ? "on" : "off"}), 404.html, sitemap.xml`);
+// --- version (the repository is public, so this says nothing new)
+writeFileSync(new URL("version.json", dist), `${JSON.stringify({ commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null })}\n`);
+
+console.log(`pages: index.html, about/index.html (accounts ${accounts.accounts ? "on" : "off"}), 404.html, sitemap.xml, version.json`);

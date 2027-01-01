@@ -11,7 +11,7 @@ const PICTURE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUl
 export async function addSample(db: Db) {
   const store = createStore(db);
   await store.roster(
-    DEPARTMENTS.map((d, position) => ({ ...d, position })),
+    DEPARTMENTS.map(({ id, name, purpose }, position) => ({ id, name, purpose, position })),
     readRoster().map(({ id, name, role, departmentId, model, skills }) => ({ id, name, role, departmentId, model, skills })),
   );
   await store.setRunner({ status: "running", reason: "", dailyLimitUsd: LIMITS.dailyUsd, monthlyLimitUsd: LIMITS.monthlyUsd });
