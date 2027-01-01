@@ -206,7 +206,8 @@ device you sign in on, and you can share lists with other people.
 - **A single-page app that still behaves like a site.** A build step (`scripts/pages.mjs`) writes the text of the
   front page and "How it works" into their HTML, so they can be read before (or without) any script, a real page head
   for `/about`, a `404.html` so unknown addresses answer 404 instead of 200, and a sitemap with the
-  date each page last changed (kept by hand in the script). The app's own
+  date each page last changed (kept by hand in the script). `version.json` says which commit the site was
+  built from, so a deployment that didn't happen can be noticed. The app's own
   screens (Inbox, Settings and the rest) are served from `app.html`, which is marked `noindex`; only the home page
   and "How it works" ask to be indexed. The preview server follows the same rewrites as the host.
 
