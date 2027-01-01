@@ -2,22 +2,19 @@
 import { Decide } from "./Decide";
 import type { Open } from "./Drawer";
 import { useFresh } from "./live";
-import { ago, clock, lookOf } from "./say";
+import { ago, byTry, clock, lookOf } from "./say";
 import type { EventLine, Snapshot, TaskDetail, TaskLine } from "./types";
 
-const STEPS = [
-  { id: "queued", name: "Your yes" },
-  { id: "checks", name: "GitHub's checks" },
-  { id: "deploy", name: "Merged" },
-  { id: "live", name: "Live and checked" },
-];
+const STEPS = ["Your yes", "GitHub's checks", "Merged", "Live and checked"];
+/** Which of those is happening now. */
+const NOW: Record<string, number> = { queued: 1, checks: 1, deploy: 3, late: 3 };
 
 export function Approvals({ snapshot, open, refresh }: { snapshot: Snapshot; open: (what: Open) => void; refresh: () => Promise<void> }) {
   const waiting = snapshot.tasks.filter((t) => lookOf(t) === "you").sort((a, b) => Number(!!b.approval) - Number(!!a.approval) || a.id - b.id);
   const { data } = useFresh<EventLine[]>("events", snapshot.events[0]?.id ?? 0);
   const decided = (data ?? []).filter((e) => e.kind === "you" && e.taskId).slice(0, 8);
   const { release } = snapshot;
-  const at = release ? STEPS.findIndex((s) => s.id === (release.step === "late" ? "deploy" : release.step)) : -1;
+  const at = release ? (NOW[release.step] ?? 0) : 0;
   return (
     <main className="page">
       <h2>Approvals</h2>
@@ -28,9 +25,9 @@ export function Approvals({ snapshot, open, refresh }: { snapshot: Snapshot; ope
             {snapshot.tasks.find((t) => t.id === release.taskId)?.title ?? "An approved change"}
           </button>
           <ol>
-            {STEPS.map((s, i) => (
-              <li key={s.id} data-step={i <= at ? "done" : i === at + 1 ? "now" : undefined}>
-                {s.name}
+            {STEPS.map((name, i) => (
+              <li key={name} data-step={i < at ? "done" : i === at ? "now" : undefined}>
+                {name}
               </li>
             ))}
           </ol>
@@ -71,7 +68,7 @@ export function Approvals({ snapshot, open, refresh }: { snapshot: Snapshot; ope
 function Waiting({ task, snapshot, open, refresh }: { task: TaskLine; snapshot: Snapshot; open: (what: Open) => void; refresh: () => Promise<void> }) {
   const { data } = useFresh<TaskDetail>(`task?id=${task.id}`, Date.parse(task.updatedAt));
   const picture = data?.evidence.find((e) => e.picture);
-  const proofs = data?.evidence.filter((e) => e.passed !== null && e.kind !== "live") ?? [];
+  const proofs = byTry(data?.evidence ?? []).last.filter((e) => e.passed !== null && e.kind !== "live");
   const passed = proofs.filter((e) => e.passed).length;
   return (
     <article className="slab" aria-labelledby={`ask-${task.id}`}>

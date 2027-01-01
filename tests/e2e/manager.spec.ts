@@ -51,21 +51,40 @@ test("Mission Control opens for its owner after a second factor, and for nobody 
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.getByRole("button", { name: "See the proof" }).click();
   const drawer = page.getByRole("dialog");
-  await expect(drawer.getByRole("button", { name: "Approve" })).toBeVisible();
+  await expect(drawer.getByRole("button", { name: "Put it live" })).toBeVisible();
   await expect(drawer.getByText("The new test fails on the old code")).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 
-  // The log, and a phone.
-  await page.getByRole("link", { name: "Activity" }).click();
-  await expect(page.getByRole("heading", { name: "Activity" })).toBeVisible();
-  await expect(page.getByText("You approved").or(page.getByText("The runner started")).first()).toBeVisible();
+  // Every other page, for people who can't see it well too.
+  const PAGES: Record<string, string> = { Board: "Look for problems in search", Problems: "The Done page could be nicer", Evidence: "Looked at the live site", Budget: "By agent, this month", Activity: "The runner started" };
+  for (const [name, text] of Object.entries(PAGES)) {
+    await page.getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
+    await expect(page.getByText(text).first()).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations, name).toEqual([]);
+  }
+  await page.getByRole("link", { name: "Board" }).click();
+  await page.getByLabel("Department").selectOption("Build");
+  await expect(page.getByText("Look for problems in search")).toBeHidden();
+
+  // A yes that needs a newer sign-in asks for the passkey and then goes through by itself.
+  await page.getByRole("link", { name: "Approvals" }).click();
+  const yes = page.getByRole("button", { name: "Put it live" });
+  await expect(page.getByText("What could go wrong")).toBeVisible();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  let asked = 0;
+  await page.route("**/api/manager/command", (route) => (asked++ ? route.continue() : route.fulfill({ status: 403, json: { code: "CHECK_AGAIN", message: "" } })));
+  await yes.click();
+  await expect(page.getByText("Sent.")).toBeVisible();
+  expect(asked).toBe(2);
+
   await page.setViewportSize({ width: 360, height: 740 });
-  for (const path of ["/manager", "/manager/activity"]) {
-    await page.goto(path);
+  for (const path of ["", "/board", "/problems", "/evidence", "/approvals", "/budget", "/activity"]) {
+    await page.goto(`/manager${path}`);
     await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await expect(page.getByRole("main")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), path).toBeLessThanOrEqual(0);
   }
 });

@@ -1,17 +1,22 @@
 # Mission Control: the plan
 
-Status: **milestone 1 is built** and waits for the owner. Approved on 31 December 2026 with every recommended answer in
-section 17. [RUNNING.md](RUNNING.md) says how to set it up and use it. Milestones 2 to 4 are still a plan.
+Status: **milestones 1 and 2 are built** and wait for the owner. Approved on 31 December 2026 with every recommended
+answer in section 17. [RUNNING.md](RUNNING.md) says how to set it up and use it. Milestones 3 and 4 are still a plan.
 
-What turned out different in milestone 1:
+What turned out different:
 
 | Planned | Built | Why |
 | --- | --- | --- |
 | Agents hand things in through typed tools | Each run ends in one answer with a fixed shape, checked by the runner | Fewer turns, so fewer tokens |
 | Skills from other repositories | Only this project's own skills. The others come with the agents that need them, in milestone 3 | Every skill is read, and paid for, on every run |
-| Merging after an approval | An approval is recorded, and the owner downloads the change | The runner has no GitHub access until milestone 2 |
-| The passkey again before an approval | Not yet: it comes with merging | Nothing an approval does can reach the site today |
 | Type and lint checks by the Prover | The runner does them itself, before the reviewer reads anything | Free, and a broken change never costs a review |
+| The Coordinator decides about every problem | The Head of Product does. The Coordinator steps in only when a department's lead couldn't help | One agent on Opus for each decision, not two |
+| Every department looks at every fix | Design and Plan only when the Head of Product asks for them. The dashboard shows "Not needed for this fix" | An ordinary fix needs neither |
+| A pull request before the approval | After it, for every fix | Nothing is public before the owner's yes, and there is one way to release instead of two |
+| `git push` by the runner | The change is sent through GitHub's API and compared with the approved commit there | The token never leaves the runner's own process |
+| Improve reads GitHub issues, Dependabot and npm advisories | It looks at the live site, the version it runs and the checks on `main` | Text from strangers waits for the agents that are built to read it, in milestone 3 |
+| A `budgets` table | The limits are in a file, and what was used is added up from the runs | One number less that can be wrong |
+| Recordings of the browser | Pictures | A recording is many times larger, and the free database is small |
 
 Mission Control is a small software house made of AI agents that works on Listzero by itself, and a private page at
 `/manager` where the owner watches it and talks to one Coordinator. It finds a problem, fixes it on a branch, proves
@@ -114,15 +119,15 @@ A separate Drizzle schema and migrations in `agency/db/`. Listzero's own databas
 | `approvals` | What is asked, why, the exact commit, the answer, who and when |
 | `commands`, `messages` | What the owner asked for, and the conversation |
 | `skills` | Name, source, pinned commit, licence, checksum |
-| `budgets` | Limits and what was used per day, agent and task |
-| `memory` | Goals, decisions, open questions, lessons, kept by the librarian |
+| `release` | One approved change on its way to the live site: step, pull request, merge |
+| `memory` | Lessons and what the owner decided, kept by the librarian |
 | `milestones`, `forecasts` | Dates, and what moved them |
 
 Two database users enforce the split. The **web** user may read, and add to `commands` and `messages`. The **runner**
 user may write the rest, but can't add a command, so it can't approve its own work. Neither may change or delete an
 event; a trigger refuses it too.
 
-Task states: `waiting`, `ready`, `working`, `in review`, `needs me`, `blocked`, `done`, `failed`. After 3 failed attempts
+Task states: `waiting`, `ready`, `working`, `in review`, `needs me`, `blocked`, `done`, `failed`, `skipped`. After 3 failed attempts
 or 30 minutes with no update a task goes to the lead, then the Coordinator, then the owner.
 
 Kept for: events 90 days, screenshots and recordings 30 days, decisions and problems for good.
@@ -331,7 +336,7 @@ Work stops after each one for the owner to look. One pull request per piece, not
 Overview and Activity. Pause, stop, the daily cap and the approval lock are here from the start, because agents run from
 here on. *Shown:* one real Listzero problem found, fixed on a branch, proven, reviewed, and visible from start to finish.
 
-**M2, the full loop.** Seven leads and the librarian. Board, Problems, Evidence, Approvals and budget pages. Live check
+**M2, the full loop (built).** Seven leads and the librarian. Board, Problems, Evidence, Approvals and budget pages. Live check
 after a deploy, including whether the deploy happened at all.
 
 **M3, everyone.** Specialists and skills. Coordinator chat with memory, daily summary, Timeline and forecast, Agents and

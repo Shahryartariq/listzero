@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { EventList } from "./Activity";
 import { Decide } from "./Decide";
 import { ask } from "./live";
-import { ago, count, departmentNow, LOOKS, lookOf, money, problemName } from "./say";
+import { ago, byTry, count, departmentNow, LOOKS, lookOf, money, problemName } from "./say";
 import type { Snapshot, TaskDetail } from "./types";
 
 export type Open = { task: number } | { department: string };
@@ -123,7 +123,8 @@ function TaskView({ snapshot, id, refresh }: Props & { id: number }) {
   const { task, problem, evidence, runs } = detail;
   const look = lookOf(task);
   const pictures = evidence.filter((e) => e.picture);
-  const papers = evidence.filter((e) => !e.picture);
+  const { last, earlier } = byTry(evidence);
+  const papers = last.filter((e) => !e.picture);
   const cost = runs.reduce((sum, r) => sum + r.costUsd, 0);
 
   return (
@@ -164,6 +165,18 @@ function TaskView({ snapshot, id, refresh }: Props & { id: number }) {
           </li>
         ))}
       </ul>
+      {earlier.length > 0 && (
+        <details className="all">
+          <summary>From earlier tries</summary>
+          <ul className="lines">
+            {earlier.map((e) => (
+              <li key={e.id}>
+                <Paper {...e} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
 
       {problem && (
         <>

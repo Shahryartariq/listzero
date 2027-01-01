@@ -70,7 +70,7 @@ describe("GitHub's checks", () => {
   it("waits for the required ones even before they exist, and sees any that failed", async () => {
     const { hub } = pretend({ "GET /commits/x/check-runs": { check_runs: [run("Browser tests", "in_progress", null), run("Scan the code", "completed", "success"), run("Something else", "completed", "timed_out")] } });
     const { waiting, failed } = await hub.checks("x");
-    expect(waiting).toEqual(["Lint, types, unit tests, build", "Browser tests"]);
+    expect(waiting).toEqual(["Lint, types, unit tests, build", "Mission Control runner", "Browser tests"]);
     expect(failed.map((f) => f.name)).toEqual(["Something else"]);
   });
   it("tells a deployment that never started from one that failed", async () => {

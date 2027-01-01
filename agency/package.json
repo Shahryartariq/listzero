@@ -6,6 +6,7 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "tsx src/main.ts",
+    "setup": "tsx src/setup.ts",
     "setup-db": "tsx src/setup-db.ts",
     "typecheck": "tsc -p tsconfig.json"
   },

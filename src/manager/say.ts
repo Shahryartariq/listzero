@@ -1,5 +1,5 @@
 /** Turns what the server sends into the few words the page shows. */
-import type { ProblemLine, Snapshot, TaskLine } from "./types";
+import type { ProblemLine, Snapshot, TaskDetail, TaskLine } from "./types";
 
 export type Look = "working" | "you" | "queued" | "done" | "rest" | "empty";
 export const LOOKS: Record<Look, { mark: string; word: string }> = {
@@ -61,7 +61,14 @@ export function departmentNow(snapshot: Snapshot, id: string): { look: Look; lin
 export function coordinatorLine(snapshot: Snapshot): string {
   if (snapshot.tasks.some((t) => t.kind === "rescue" && t.departmentId === null && t.state === "working")) return "Helping with stuck work";
   if (snapshot.tasks.some((t) => t.kind === "review" && t.state === "working")) return "Waiting for the reviewer";
-  return snapshot.events.find((e) => e.kind === "handoff")?.text ?? "Waiting for the first problem";
+  return snapshot.events.find((e) => ["handoff", "live", "learned"].includes(e.kind))?.text ?? "Waiting for the first problem";
+}
+
+/** A second try proves the same things again. The newest of each counts, and the rest is history. */
+export function byTry(evidence: TaskDetail["evidence"]) {
+  const seen = new Set<string>();
+  const last = evidence.filter((e) => e.picture || (!seen.has(e.title) && seen.add(e.title)));
+  return { last, earlier: evidence.filter((e) => !last.includes(e)) };
 }
 
 /** The runner writes a sign of life every two seconds. A minute without one means it is off. */

@@ -6,7 +6,7 @@ Notable changes to Listzero. Dates are when the change reached the live site.
 
 - Signing in with a passkey always asks for your fingerprint, face or PIN, not only for a touch of a key.
 - For the owner only: Mission Control, a private page at `/manager` that shows AI agents working on Listzero and takes
-  the answers they wait for. It is off until it is set up, and the agents can't change the live site.
+  the answers they wait for. It is off until it is set up, and nothing the agents make goes live without the owner's yes.
 
 ## 1.1.0 (2026-12-25)
 

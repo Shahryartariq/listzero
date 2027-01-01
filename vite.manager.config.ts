@@ -23,6 +23,8 @@ export default defineConfig({
         entryFileNames: "assets/[name]-[hash].js",
         chunkFileNames: "assets/[name]-[hash].js",
         assetFileNames: "assets/[name]-[hash][extname]",
+        // What signing in needs is also used for a yes on the private page. It is only library code, and a visitor must get it.
+        codeSplitting: { groups: [{ name: "login-kit", test: /node_modules[\\/](@?better-auth|@better-fetch|@simplewebauthn|nanostores)[\\/]/ }] },
       },
     },
   },

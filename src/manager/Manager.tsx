@@ -26,6 +26,7 @@ export function Manager() {
   const { snapshot, lost, look } = useSnapshot();
   const [path, setPath] = useState(window.location.pathname);
   const [open, setOpen] = useState<Open | null>(null);
+  const here = useRef<HTMLAnchorElement>(null);
   const waiting = snapshot?.tasks.filter((t) => lookOf(t) === "you").length ?? 0;
   const newest = snapshot?.events[0]?.id ?? 0;
   const page = PAGES.find((p) => p.path === path) ?? PAGES[0]!;
@@ -37,6 +38,8 @@ export function Manager() {
   }, []);
   useEffect(() => {
     document.title = `${page.name} · Mission Control`;
+    // On a phone the row of pages is wider than the screen.
+    here.current?.scrollIntoView({ block: "nearest", inline: "center" });
   }, [page]);
 
   const go = (event: MouseEvent, to: string) => {
@@ -52,7 +55,7 @@ export function Manager() {
         <h1>Mission Control</h1>
         <nav aria-label="Pages">
           {PAGES.map((p) => (
-            <a key={p.path} href={p.path} aria-current={p === page ? "page" : undefined} onClick={(e) => go(e, p.path)}>
+            <a key={p.path} ref={p === page ? here : undefined} href={p.path} aria-current={p === page ? "page" : undefined} onClick={(e) => go(e, p.path)}>
               {p.name}
               {p.name === "Approvals" && waiting > 0 && (
                 <span className="count">
