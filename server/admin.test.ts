@@ -253,7 +253,8 @@ describe("admin panel", () => {
     expect(signInMethodOf("/callback/:id")).toBe("google");
     expect(signInMethodOf("/sign-in/email")).toBe("password");
     expect(signInMethodOf("/sign-in/username")).toBe("password");
-    expect(signInMethodOf("/two-factor/verify-totp")).toBe("password");
+    expect(signInMethodOf("/two-factor/verify-totp")).toBe("two-factor");
+    expect(signInMethodOf("/two-factor/enable")).toBe("password");
     expect(signInMethodOf("/passkey/verify-authentication")).toBe("passkey");
     expect(signInMethodOf("/verify-email")).toBe("other");
     expect(signInMethodOf(undefined)).toBe("other");

@@ -1,0 +1,11 @@
+# Only the runner is built in Docker (agency/Dockerfile). It gets the code, never a secret and never local builds.
+.git
+**/node_modules
+**/.env
+**/.env.*
+dist
+api/_manager
+api/_bundle.js
+playwright-report
+test-results
+screenshots

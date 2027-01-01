@@ -10,6 +10,14 @@
       "destination": "/api"
     },
     {
+      "source": "/manager",
+      "destination": "/api"
+    },
+    {
+      "source": "/manager/(.*)",
+      "destination": "/api"
+    },
+    {
       "source": "/(today|inbox|upcoming|board|done|focus|plan|search|settings|menu|share|sign-in|sign-up|verify-email|forgot-password|reset-password|two-factor|account|admin)",
       "destination": "/app.html"
     },
@@ -141,13 +149,31 @@
           "value": "no-store"
         }
       ]
+    },
+    {
+      "source": "/manager",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        }
+      ]
+    },
+    {
+      "source": "/manager/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow, noarchive, nosnippet"
+        }
+      ]
     }
   ],
   "trailingSlash": false,
   "functions": {
     "api/index.js": {
       "maxDuration": 30,
-      "includeFiles": "api/_bundle.js"
+      "includeFiles": "api/{_bundle.js,_manager/**}"
     }
   }
 }

@@ -206,9 +206,15 @@ device you sign in on, and you can share lists with other people.
 - **A single-page app that still behaves like a site.** A build step (`scripts/pages.mjs`) writes the text of the
   front page and "How it works" into their HTML, so they can be read before (or without) any script, a real page head
   for `/about`, a `404.html` so unknown addresses answer 404 instead of 200, and a sitemap with the
-  date each page last changed (kept by hand in the script). The app's own
+  date each page last changed (kept by hand in the script). `version.json` says which commit the site was
+  built from, so a deployment that didn't happen can be noticed. The app's own
   screens (Inbox, Settings and the rest) are served from `app.html`, which is marked `noindex`; only the home page
   and "How it works" ask to be indexed. The preview server follows the same rewrites as the host.
+
+- **Mission Control** (optional, for the owner): a few Claude agents that look for problems in Listzero, fix them on a
+  branch and prove the fix, run by a small program on the owner's own machine. `/manager` is a private page that shows
+  the work and takes the owner's yes or no. Nothing reaches the site without it.
+  [How it works](docs/agency/PLAN.md) and [how to run it](docs/agency/RUNNING.md).
 
 ```
 src/
@@ -223,6 +229,8 @@ src/
 server/        the API: auth, sync, shared lists, email, database schema (all tested in-process)
 api/           the Vercel Function entry; the bundled server is built into it
 drizzle/       database migrations
+agency/        Mission Control's runner: agents that work on Listzero (docs/agency/)
+src/manager/   Mission Control's private page, a separate bundle that visitors never download
 tests/e2e/     Playwright tests
 scripts/       pages.mjs: the extra HTML files written after the build; build-api.mjs, migrate.mjs
 ```
@@ -294,6 +302,8 @@ npm run test:e2e   # browser tests (Playwright); run `npx playwright install chr
 - **Unit (Vitest):** the sync engine, the parser, date maths (month ends, leap days, repeats), the reducer and views, backup
   validation, display filters and sorting, the contrast of every palette in both modes, what analytics may send,
   and the site files (security policy, rewrites, page head, sitemap).
+- **Mission Control (Vitest and Playwright):** who may open `/manager`, the runner's rounds, budgets and pauses, each action
+  an agent must be refused, and the real Agent SDK and sandbox against a stand-in for Claude.
 - **Browser (Playwright), on a desktop and a phone profile:** every flow above, plus axe accessibility checks on
   every view, layout and palette, a no-sideways-scroll check at 360px, the Content-Security-Policy, the offline path,
   two-tab sync, which screens ask to be indexed, and that visit counting sends nothing a visitor typed. Accounts are

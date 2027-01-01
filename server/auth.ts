@@ -222,7 +222,13 @@ export function createAuth({ db, config, mailer, background }: AuthDeps) {
         usernameValidator: (name) => USERNAME_PATTERN.test(name),
       }),
       twoFactor({ issuer: APP_NAME, backupCodeOptions: { amount: 10, length: 10 } }),
-      passkey({ rpID: new URL(config.baseURL).hostname, rpName: APP_NAME, origin: config.baseURL }),
+      passkey({
+        rpID: new URL(config.baseURL).hostname,
+        rpName: APP_NAME,
+        origin: config.baseURL,
+        // A fingerprint, a face or a PIN every time: holding the device alone is not enough.
+        authenticatorSelection: { residentKey: "preferred", userVerification: "required" },
+      }),
       admin({ defaultRole: "user", adminRoles: ["admin"], ac: access, roles }),
       // Kept on the account too, so the admin panel can say how someone last signed in.
       lastLoginMethod({ storeInDatabase: true }),

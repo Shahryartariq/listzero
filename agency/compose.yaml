@@ -1,0 +1,26 @@
+# Starts the runner: `docker compose up --build -d` in this folder. docs/agency/RUNNING.md explains the steps.
+name: listzero-agency
+services:
+  runner:
+    build:
+      context: ..
+      dockerfile: agency/Dockerfile
+    env_file: .env
+    init: true
+    # Comes back after a crash, but not after Stop on the dashboard. After the PC restarts, start it again by hand.
+    restart: on-failure
+    stop_grace_period: 20s
+    # No ports: nothing can call in. The folder on the PC is not shared with it either.
+    volumes:
+      - work:/work
+    mem_limit: 6g
+    cpus: 4
+    pids_limit: 1000
+    shm_size: 1g
+    # Docker's own filter stops the agents' sandbox from starting, so it is off here. The sandbox is the stricter of the two.
+    security_opt:
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+volumes:
+  work:

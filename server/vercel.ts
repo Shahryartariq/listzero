@@ -2,6 +2,7 @@
  * The API on Vercel. `npm run build` bundles this file into api/_bundle.js, and api/index.js
  * (the Vercel Function) re-exports it. vercel.json sends every /api/* address here.
  */
+import { fileURLToPath } from "node:url";
 import { attachDatabasePool, waitUntil } from "@vercel/functions";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
@@ -9,6 +10,7 @@ import { createApp } from "./app";
 import type { Database } from "./auth";
 import { noMailer, smtpMailer } from "./email";
 import { readConfig, verifiedTls } from "./env";
+import type { ManagerDb } from "./manager-data";
 import * as schema from "./schema";
 import { webPushSender } from "./webpush";
 
@@ -25,6 +27,14 @@ if (config) {
   console.warn(`[api] accounts are off: ${missing.join("; ")}`);
 }
 
+let manager: { db: ManagerDb; files: string } | undefined;
+if (config?.manager) {
+  const pool = new Pool({ connectionString: verifiedTls(config.manager.databaseUrl), max: 3 });
+  attachDatabasePool(pool);
+  // This file is bundled into api/_bundle.js, and the page is built next to it.
+  manager = { db: drizzle(pool) as unknown as ManagerDb, files: fileURLToPath(new URL("./_manager", import.meta.url)) };
+}
+
 const app = createApp({
   config,
   missing,
@@ -32,6 +42,7 @@ const app = createApp({
   mailer: config?.smtp ? smtpMailer({ ...config, smtp: config.smtp }) : noMailer,
   background: waitUntil,
   push: config?.push ? webPushSender(config.push) : undefined,
+  manager,
 });
 
 export default {

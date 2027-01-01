@@ -1,0 +1,54 @@
+@import "./base.css";
+
+main {
+  display: grid;
+  gap: 1.25rem;
+  width: min(23rem, 100% - 2.5rem);
+  margin: 0 auto;
+  padding: 18dvh 0 3rem;
+}
+
+h1 {
+  font-size: 2.75rem;
+}
+
+main > p {
+  color: var(--dim);
+}
+
+form {
+  display: grid;
+  gap: 0.9rem;
+}
+
+form[hidden] {
+  display: none;
+}
+
+label {
+  display: grid;
+  gap: 0.3rem;
+  font-weight: 600;
+}
+
+input {
+  min-height: 2.9rem;
+  padding: 0 0.9rem;
+  border: 1px solid #8a7f74;
+  border-radius: 0.8rem;
+  background: #221f1d;
+  color: var(--bone);
+  font: 1.0625rem var(--text);
+}
+
+.or {
+  text-align: center;
+}
+
+main > p#message:empty {
+  display: none;
+}
+
+main > p#message {
+  color: var(--coral);
+}

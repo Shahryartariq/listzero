@@ -34,7 +34,7 @@ function hostingRules(): Plugin {
         for (const rule of rules) {
           if (rule.match.test(path)) for (const h of rule.headers) res.setHeader(h.key, h.value);
         }
-        if (!path.startsWith("/api/") && !isFile(path)) {
+        if (!/^\/(api\/|manager(\/|$))/.test(path) && !isFile(path)) {
           const file = pages.find((p) => p.match.test(path))?.file ?? "/404.html";
           req.url = query === undefined ? file : `${file}?${query}`;
         }
@@ -89,8 +89,9 @@ export default defineConfig({
   // The API runs beside the site in development and in the browser tests (`npm run api`), and both
   // servers forward /api to it, so the browser sees one site, as it does in production.
   // With the API not running, /api fails and the app simply has no accounts.
-  server: { proxy: { "/api": apiProxy } },
-  preview: { headers: securityHeaders, proxy: { "/api": apiProxy } },
+  // /manager is served by the API too, because every request for it is checked there.
+  server: { proxy: { "/api": apiProxy, "^/manager(/|$)": apiProxy } },
+  preview: { headers: securityHeaders, proxy: { "/api": apiProxy, "^/manager(/|$)": apiProxy } },
   plugins: [
     react(),
     inlineThemeScript(),
@@ -149,14 +150,16 @@ export default defineConfig({
         importScripts: ["/sw-push.js"],
         // Real files (robots.txt, sitemap.xml, llms.txt, .well-known/…) are not app screens.
         // Nor is the API: signing in with Google comes back through /api/auth/callback as a page load.
-        navigateFallbackDenylist: [/^\/[^/]+\.[a-z0-9]+$/i, /^\/\.well-known\//, /^\/api\//],
+        navigateFallbackDenylist: [/^\/[^/]+\.[a-z0-9]+$/i, /^\/\.well-known\//, /^\/api\//, /^\/manager(\/|$)/],
         cleanupOutdatedCaches: true,
       },
     }),
   ],
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}", "server/**/*.test.ts"],
+    include: ["src/**/*.test.{ts,tsx}", "server/**/*.test.ts", "agency/**/*.test.ts"],
+    // This one needs the Agent SDK, which only the runner installs (agency/package.json).
+    exclude: ["**/node_modules/**", "agency/src/claude.test.ts"],
     setupFiles: ["src/test-setup.ts"],
   },
 });

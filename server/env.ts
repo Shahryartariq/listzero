@@ -29,6 +29,8 @@ export interface ServerConfig {
   push: { publicKey: string; privateKey: string; subject: string } | null;
   /** What the outside clock (cron-job.org) sends to /api/reminders/run. null: nobody can run it. */
   cronSecret: string | null;
+  /** Mission Control (/manager): its own database and the one account that may open it. null: it doesn't exist here. */
+  manager: { databaseUrl: string; ownerEmail: string } | null;
 }
 
 type Env = Record<string, string | undefined>;
@@ -132,6 +134,7 @@ export function readConfig(env: Env, options: { emailOutbox?: boolean } = {}): C
       verificationRequired: emailDelivery && value(env, "REQUIRE_EMAIL_VERIFICATION") !== "false",
       push: pushKeys(env, baseURL),
       cronSecret: (value(env, "CRON_SECRET")?.length ?? 0) >= 32 ? (value(env, "CRON_SECRET") ?? null) : null,
+      manager: managerSettings(env, databaseUrl),
     },
   };
 }
@@ -160,6 +163,18 @@ export function publicConfig(config: ServerConfig | null): PublicConfig {
     push: config?.push?.publicKey ?? null,
     support: config?.supportEmail ?? null,
   };
+}
+
+/** Both settings or nothing, and never the database that holds people's tasks. */
+function managerSettings(env: Env, databaseUrl: string): ServerConfig["manager"] {
+  const managerUrl = value(env, "MANAGER_DATABASE_URL");
+  const ownerEmail = address(value(env, "MANAGER_OWNER_EMAIL"))?.toLowerCase();
+  if (!managerUrl && !value(env, "MANAGER_OWNER_EMAIL")) return null;
+  if (!managerUrl || !ownerEmail || managerUrl === databaseUrl) {
+    console.warn("[api] manager: off. It needs MANAGER_DATABASE_URL (a separate database) and MANAGER_OWNER_EMAIL (one address)");
+    return null;
+  }
+  return { databaseUrl: managerUrl, ownerEmail };
 }
 
 /**
