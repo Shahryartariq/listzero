@@ -9,14 +9,17 @@
  *   GET  /api/manager/task?id=     one task with its problem, evidence and runs
  *   GET  /api/manager/evidence?id= one picture or text
  *   GET  /api/manager/events       the log, page by page
- *   POST /api/manager/command      pause, resume, stop, approve, reject, dismiss
+ *   GET  /api/manager/problems     every problem and its fix
+ *   GET  /api/manager/proof        the list of evidence, page by page
+ *   GET  /api/manager/money        what was spent, by day, agent and fix
+ *   POST /api/manager/command      pause, resume, stop, approve, reject, change, dismiss
  *
  * A command is saved as a row that the runner reads. Nothing here can reach the runner, start a program or talk to an agent.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Auth } from "./auth";
-import { addCommand, addStreamSeconds, eventsBefore, evidence, pulse, snapshot, streamSeconds, taskDetail, type ManagerDb } from "./manager-data";
+import { addCommand, addStreamSeconds, eventsBefore, evidence, moneySpent, problems, proof, pulse, snapshot, streamSeconds, taskDetail, type ManagerDb } from "./manager-data";
 
 export interface ManagerDeps {
   auth: Auth;
@@ -30,6 +33,9 @@ export interface ManagerDeps {
 
 /** After this long, sign in again. */
 const SESSION_HOURS = 12;
+/** A yes to the live site needs a second factor this recent, so an open laptop is not enough. */
+const YES_MINUTES = 15;
+const PAGES = ["", "/board", "/problems", "/evidence", "/approvals", "/budget", "/activity"];
 /** One live connection. The function may run 30 seconds, and the browser connects again by itself. */
 const STREAM_MS = 25_000;
 /** Live updates keep a function running, and running out of that can take all of Listzero offline. */
@@ -45,9 +51,9 @@ const redirect = (location: string) => new Response(null, { status: 302, headers
 
 type Session = NonNullable<Awaited<ReturnType<Auth["api"]["getSession"]>>>;
 /** Recent, and started with a passkey or with a password and a code. Google alone doesn't ask Listzero for a second factor. */
-const isStrong = (session: Session) =>
+const isStrong = (session: Session, minutes = SESSION_HOURS * 60) =>
   ["passkey", "two-factor"].includes(String((session.session as { signInMethod?: string | null }).signInMethod)) &&
-  Date.now() - new Date(session.session.createdAt).getTime() < SESSION_HOURS * 3_600_000;
+  Date.now() - new Date(session.session.createdAt).getTime() < minutes * 60_000;
 
 export function createManager(deps: ManagerDeps) {
   const { auth, db } = deps;
@@ -77,7 +83,7 @@ export function createManager(deps: ManagerDeps) {
     const asset = /^\/assets\/([\w.-]+)$/.exec(path)?.[1];
     // The sign-in page is all a visitor gets. Its files start with "login" (vite.manager.config.ts), and the fonts are in the app anyway.
     if (path === "/login") {
-      if ((await who(request)) === "in") return redirect("/manager");
+      if (!new URL(request.url).searchParams.has("again") && (await who(request)) === "in") return redirect("/manager");
       const response = await file("login.html");
       // "Remember this device" skips the code, and here the code is the point. So this page forgets it.
       const trust = (await auth.$context).createAuthCookie("trust_device");
@@ -94,7 +100,7 @@ export function createManager(deps: ManagerDeps) {
         return asset ? missing() : redirect("/manager/login");
     }
     if (asset) return file(`assets/${asset}`, keep);
-    return path === "" || path === "/activity" ? file("manager.html") : missing();
+    return PAGES.includes(path) ? file("manager.html") : missing();
   }
 
   async function stream(request: Request): Promise<Response> {
@@ -140,6 +146,8 @@ export function createManager(deps: ManagerDeps) {
     if (as === "stranger") return json({ code: "NOT_FOUND", message: "No such endpoint" }, 404);
     if (as === "sign in") return json({ code: "UNAUTHORIZED", message: "Sign in to open this" }, 401);
     const id = Number(searchParams.get("id"));
+    const from = Number(searchParams.get("before"));
+    const before = Number.isSafeInteger(from) && from > 0 ? from : null;
 
     if (name === "command") {
       if (request.method !== "POST" || !fromSite) return json({ code: "FORBIDDEN", message: "This request did not come from Listzero" }, 403);
@@ -151,7 +159,12 @@ export function createManager(deps: ManagerDeps) {
       } catch {
         body = null;
       }
-      const done = await addCommand(db, (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>);
+      const command = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+      if (command.kind === "approve") {
+        const session = await auth.api.getSession({ headers: request.headers });
+        if (!session || !isStrong(session, YES_MINUTES)) return json({ code: "CHECK_AGAIN", message: "Show that it's you once more, then approve." }, 403);
+      }
+      const done = await addCommand(db, command);
       if (done === "saved") return json({ status: true });
       return done === "bad" ? json({ code: "BAD_REQUEST", message: "That isn't a command" }, 400) : json({ code: "TOO_MANY", message: "The runner hasn't read your last commands yet" }, 429);
     }
@@ -162,10 +175,14 @@ export function createManager(deps: ManagerDeps) {
         return json(await snapshot(db));
       case "stream":
         return stream(request);
-      case "events": {
-        const before = Number(searchParams.get("before"));
-        return json(await eventsBefore(db, Number.isSafeInteger(before) && before > 0 ? before : null, searchParams.get("steps") === "1"));
-      }
+      case "events":
+        return json(await eventsBefore(db, before, searchParams.get("steps") === "1"));
+      case "problems":
+        return json(await problems(db));
+      case "proof":
+        return json(await proof(db, before, searchParams.get("kind")));
+      case "money":
+        return json(await moneySpent(db));
       case "task": {
         const detail = Number.isSafeInteger(id) ? await taskDetail(db, id) : null;
         return detail ? json(detail) : json({ code: "NOT_FOUND", message: "There is no such task" }, 404);

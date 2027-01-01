@@ -1,5 +1,5 @@
 /** Turns what the server sends into the few words the page shows. */
-import type { Snapshot, TaskLine } from "./types";
+import type { ProblemLine, Snapshot, TaskLine } from "./types";
 
 export type Look = "working" | "you" | "queued" | "done" | "rest" | "empty";
 export const LOOKS: Record<Look, { mark: string; word: string }> = {
@@ -11,6 +11,9 @@ export const LOOKS: Record<Look, { mark: string; word: string }> = {
   empty: { mark: "○", word: "No one yet" },
 };
 
+export const SEVERITY: Record<ProblemLine["severity"], { mark: string; word: string }> = { high: { mark: "▲", word: "High" }, medium: { mark: "◆", word: "Medium" }, low: { mark: "●", word: "Low" } };
+export const PROBLEM: Record<ProblemLine["status"], string> = { open: "New", fixing: "Being fixed", proven: "Fixed, not live", fixed: "Live", closed: "Closed" };
+
 export const problemName = (id: number) => `P${String(id).padStart(3, "0")}`;
 
 export function lookOf(task: TaskLine): Look {
@@ -18,16 +21,18 @@ export function lookOf(task: TaskLine): Look {
     case "working":
       return "working";
     case "needs me":
-    case "blocked":
       return "you";
     case "done":
       return "done";
     case "failed":
+    case "skipped":
       return "rest";
     default:
       return "queued";
   }
 }
+
+export const isOver = (task: Pick<TaskLine, "state">) => task.state === "done" || task.state === "failed" || task.state === "skipped";
 
 const WEIGHT: Look[] = ["working", "you", "queued", "done", "rest"];
 
@@ -35,22 +40,27 @@ const WEIGHT: Look[] = ["working", "you", "queued", "done", "rest"];
 export function departmentNow(snapshot: Snapshot, id: string): { look: Look; line: string; tasks: TaskLine[] } {
   const department = snapshot.departments.find((d) => d.id === id);
   const tasks = snapshot.tasks.filter((t) => t.departmentId === id);
-  if (!department?.agents.length) return { look: "empty", line: "Joins in the next milestone", tasks };
+  if (!department?.agents.length) return { look: "empty", line: "Starts with the runner", tasks };
+  // Putting a change live is the runner's work, and Ship's to show.
+  if (id === "ship") {
+    if (snapshot.release) return { look: snapshot.release.step === "late" ? "you" : "working", line: snapshot.release.note, tasks };
+    const asked = snapshot.tasks.filter((t) => t.approval).length;
+    if (asked) return { look: "you", line: asked === 1 ? "One fix needs your yes" : `${asked} fixes need your yes`, tasks };
+  }
   const recent = Date.parse(snapshot.now) - 3_600_000;
   const [top] = tasks
-    .filter((t) => (t.state !== "done" && t.state !== "failed") || Date.parse(t.updatedAt) > recent)
-    .sort((a, b) => WEIGHT.indexOf(lookOf(a)) - WEIGHT.indexOf(lookOf(b)));
-  if (!top) return { look: "rest", line: "Nothing to do right now", tasks };
-  // While a change is with the reviewer or the Prover, its author waits.
-  if (top.state === "in review") return { look: "queued", line: "Waiting for the review and the test", tasks };
-  return { look: lookOf(top), line: top.state === "working" ? top.note || top.title : top.title, tasks };
+    .filter((t) => !isOver(t) || Date.parse(t.updatedAt) > recent)
+    .sort((a, b) => WEIGHT.indexOf(lookOf(a)) - WEIGHT.indexOf(lookOf(b)) || b.id - a.id);
+  if (!top) return { look: "rest", line: id === "improve" ? "Watching the live site" : "Nothing to do right now", tasks };
+  if (top.state === "in review") return { look: "queued", line: top.note || top.title, tasks };
+  // The fix is the owner's to answer now, and Ship says so.
+  if (top.approval) return { look: "done", line: "Fixed it", tasks };
+  return { look: lookOf(top), line: ["working", "done", "skipped", "blocked"].includes(top.state) ? top.note || top.title : top.title, tasks };
 }
 
 export function coordinatorLine(snapshot: Snapshot): string {
-  const own = snapshot.tasks.find((t) => t.kind === "triage" && t.state === "working");
-  if (own) return "Deciding what to do about a problem";
-  const review = snapshot.tasks.find((t) => t.kind === "review" && t.state === "working");
-  if (review) return "Waiting for the reviewer";
+  if (snapshot.tasks.some((t) => t.kind === "rescue" && t.departmentId === null && t.state === "working")) return "Helping with stuck work";
+  if (snapshot.tasks.some((t) => t.kind === "review" && t.state === "working")) return "Waiting for the reviewer";
   return snapshot.events.find((e) => e.kind === "handoff")?.text ?? "Waiting for the first problem";
 }
 

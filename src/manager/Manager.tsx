@@ -1,14 +1,24 @@
 /** The frame of Mission Control: the pages, the controls that stop everything, and the drawer. */
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { Activity } from "./Activity";
+import { Approvals } from "./Approvals";
+import { Board } from "./Board";
+import { Budget } from "./Budget";
 import { Drawer, type Open } from "./Drawer";
+import { Evidence } from "./Evidence";
 import { tell, useSnapshot } from "./live";
 import { Overview } from "./Overview";
-import { ago, money, runnerNow } from "./say";
+import { Problems } from "./Problems";
+import { ago, lookOf, money, runnerNow } from "./say";
 import type { Snapshot } from "./types";
 
 const PAGES = [
   { path: "/manager", name: "Overview" },
+  { path: "/manager/board", name: "Board" },
+  { path: "/manager/problems", name: "Problems" },
+  { path: "/manager/evidence", name: "Evidence" },
+  { path: "/manager/approvals", name: "Approvals" },
+  { path: "/manager/budget", name: "Budget" },
   { path: "/manager/activity", name: "Activity" },
 ];
 
@@ -16,6 +26,8 @@ export function Manager() {
   const { snapshot, lost, look } = useSnapshot();
   const [path, setPath] = useState(window.location.pathname);
   const [open, setOpen] = useState<Open | null>(null);
+  const waiting = snapshot?.tasks.filter((t) => lookOf(t) === "you").length ?? 0;
+  const newest = snapshot?.events[0]?.id ?? 0;
   const page = PAGES.find((p) => p.path === path) ?? PAGES[0]!;
 
   useEffect(() => {
@@ -42,21 +54,30 @@ export function Manager() {
           {PAGES.map((p) => (
             <a key={p.path} href={p.path} aria-current={p === page ? "page" : undefined} onClick={(e) => go(e, p.path)}>
               {p.name}
+              {p.name === "Approvals" && waiting > 0 && (
+                <span className="count">
+                  {waiting}
+                  <span className="hidden"> waiting</span>
+                </span>
+              )}
             </a>
           ))}
         </nav>
         {snapshot && <Controls snapshot={snapshot} refresh={look} />}
       </header>
       {snapshot && <Notice snapshot={snapshot} lost={lost} />}
-      {!snapshot ? (
+      {!snapshot && (
         <p className="blank" role="status">
           {lost ? "Listzero can't be reached. Trying again…" : "Opening…"}
         </p>
-      ) : page.name === "Overview" ? (
-        <Overview snapshot={snapshot} open={setOpen} />
-      ) : (
-        <Activity newest={snapshot.events[0]?.id ?? 0} open={setOpen} />
       )}
+      {snapshot && page.name === "Overview" && <Overview snapshot={snapshot} open={setOpen} />}
+      {snapshot && page.name === "Board" && <Board snapshot={snapshot} open={setOpen} />}
+      {snapshot && page.name === "Problems" && <Problems snapshot={snapshot} open={setOpen} />}
+      {snapshot && page.name === "Evidence" && <Evidence newest={newest} open={setOpen} />}
+      {snapshot && page.name === "Approvals" && <Approvals snapshot={snapshot} open={setOpen} refresh={look} />}
+      {snapshot && page.name === "Budget" && <Budget snapshot={snapshot} />}
+      {snapshot && page.name === "Activity" && <Activity newest={newest} open={setOpen} />}
       {snapshot && open && <Drawer open={open} snapshot={snapshot} show={setOpen} refresh={look} close={() => setOpen(null)} />}
     </div>
   );

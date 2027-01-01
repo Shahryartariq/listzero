@@ -24,7 +24,8 @@ async function step(work: () => Promise<string | undefined>) {
   buttons.forEach((b) => (b.disabled = false));
 }
 
-const enter = () => window.location.assign("/manager");
+// "again" is a yes that needed a newer sign-in (live.ts). It goes back to where that yes was.
+const enter = () => window.location.assign(window.location.search === "?again" ? "/manager/approvals" : "/manager");
 const tooMany = "Too many tries. Wait a minute, then try again.";
 
 find("passkey").addEventListener("click", () =>

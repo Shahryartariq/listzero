@@ -1,7 +1,8 @@
 /** Slides in from the side with one task or one department. */
 import { useEffect, useRef, useState } from "react";
 import { EventList } from "./Activity";
-import { ask, tell } from "./live";
+import { Decide } from "./Decide";
+import { ask } from "./live";
 import { ago, count, departmentNow, LOOKS, lookOf, money, problemName } from "./say";
 import type { Snapshot, TaskDetail } from "./types";
 
@@ -58,7 +59,7 @@ function DepartmentView({ snapshot, show, id }: Props & { id: string }) {
       </p>
       <p>{department.purpose}</p>
       <h3>Who works here</h3>
-      {department.agents.length === 0 && <p>No one yet. This department joins in the next milestone.</p>}
+      {department.agents.length === 0 && <p>No one yet. They arrive when the runner starts.</p>}
       <ul className="lines">
         {department.agents.map((a) => (
           <li key={a.name}>
@@ -71,9 +72,22 @@ function DepartmentView({ snapshot, show, id }: Props & { id: string }) {
           </li>
         ))}
       </ul>
+      {id === "improve" && snapshot.lessons.length > 0 && (
+        <>
+          <h3>What the agents learned</h3>
+          <ul className="lines">
+            {snapshot.lessons.map((l) => (
+              <li key={l.id}>
+                {l.text}
+                <small>For {snapshot.departments.find((d) => d.id === l.department)?.name ?? "everyone"}</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {tasks.length > 0 && <h3>Tasks</h3>}
       <ul className="lines">
-        {tasks.map((t) => (
+        {tasks.slice(0, 12).map((t) => (
           <li key={t.id}>
             <button type="button" className="link" onClick={() => show({ task: t.id })}>
               {t.title}
@@ -120,7 +134,14 @@ function TaskView({ snapshot, id, refresh }: Props & { id: number }) {
         {task.attempt > 1 && `, try ${task.attempt}`}
       </p>
       <p>{task.note}</p>
-      {look === "you" && <Decide detail={detail} snapshot={snapshot} refresh={refresh} />}
+      {detail.pullRequest && (
+        <p>
+          <a href={`https://github.com/Shahryartariq/listzero/pull/${detail.pullRequest}`} target="_blank" rel="noreferrer">
+            Pull request {detail.pullRequest}
+          </a>
+        </p>
+      )}
+      {look === "you" && <Decide task={task} feedback={task.feedback} note={detail.release} snapshot={snapshot} refresh={refresh} />}
 
       {pictures.length > 0 && (
         <ul className="pictures">
@@ -203,61 +224,8 @@ function TaskView({ snapshot, id, refresh }: Props & { id: number }) {
   );
 }
 
-function Decide({ detail, snapshot, refresh }: { detail: TaskDetail; snapshot: Snapshot; refresh: () => Promise<void> }) {
-  const { task } = detail;
-  const [error, setError] = useState<string | null>(null);
-  const [sent, setSent] = useState(false);
-  const [reason, setReason] = useState("");
-  const send = async (command: Record<string, unknown>) => {
-    setSent(true);
-    const wrong = await tell(command);
-    setError(wrong);
-    if (wrong) setSent(false);
-    await refresh();
-  };
-  if (sent && !error) return <p role="status">Sent. {snapshot.pending.length ? "The runner picks it up when it is on." : ""}</p>;
-  const { approval } = task;
-  return (
-    <section className="decide" aria-label="Your answer">
-      {error && <p role="alert">{error}</p>}
-      {approval ? (
-        <>
-          {approval.reasons.length > 0 && (
-            <ul className="dots">
-              {approval.reasons.map((r) => (
-                <li key={r}>{r}. Look closely.</li>
-              ))}
-            </ul>
-          )}
-          <p>
-            Your yes is for the version <code>{approval.commit.slice(0, 7)}</code> only. It doesn't change the live site: that part comes with the next milestone. Until then, download the change below.
-          </p>
-          <label>
-            If not, why? <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
-          </label>
-          <div>
-            <button type="button" onClick={() => void send({ kind: "approve", approvalId: approval.id, commit: approval.commit })}>
-              Approve
-            </button>
-            <button type="button" className="quiet" onClick={() => void send({ kind: "reject", approvalId: approval.id, commit: approval.commit, reason })}>
-              Say no
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          {task.feedback && <pre>{task.feedback}</pre>}
-          <button type="button" onClick={() => void send({ kind: "dismiss", taskId: task.id })}>
-            Close this task
-          </button>
-        </>
-      )}
-    </section>
-  );
-}
-
 /** A piece of text evidence, fetched when it is opened. */
-function Paper({ id, title, passed, patch }: { id: number; title: string; passed: boolean | null; patch?: string }) {
+export function Paper({ id, title, passed, patch }: { id: number; title: string; passed: boolean | null; patch?: string }) {
   const [text, setText] = useState<string | null>(null);
   const address = `/api/manager/evidence?id=${id}`;
   return (

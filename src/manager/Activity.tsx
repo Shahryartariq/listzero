@@ -44,8 +44,8 @@ export function Activity({ newest, open }: { newest: number; open: (what: Open) 
   }
 
   return (
-    <main className="activity">
-      <div className="activity__top">
+    <main className="page">
+      <div className="top">
         <h2>Activity</h2>
         <label>
           <input
@@ -77,7 +77,7 @@ export function Activity({ newest, open }: { newest: number; open: (what: Open) 
   );
 }
 
-const LOUD: Record<string, string> = { "needs you": "you", refused: "you", failed: "you", "sent back": "you", proven: "good", found: "good" };
+const LOUD: Record<string, string> = { "needs you": "you", refused: "you", failed: "you", "sent back": "you", proven: "good", found: "good", live: "good", learned: "good" };
 
 export function EventList({ events, open }: { events: EventLine[]; open?: (what: Open) => void }) {
   return (
